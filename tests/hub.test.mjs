@@ -7,6 +7,7 @@ import { createStaticServer } from "../scripts/serve.mjs";
 import { resolveLatestProfiles } from "../apps/wow/pipeline/validate.mjs";
 
 let server, base;
+const buildDate = new Date("2026-11-28T18:00:00Z");
 const releases = JSON.parse(
   await readFile(path.join(root, "data/releases.json"), "utf8"),
 );
@@ -14,7 +15,7 @@ const apps = JSON.parse(
   await readFile(path.join(root, "data/apps.json"), "utf8"),
 );
 before(async () => {
-  await build({ basePath: "/" });
+  await build({ basePath: "/", buildDate });
   server = createStaticServer();
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -26,7 +27,7 @@ after(async () => {
     );
 });
 
-test("home renders the current JSON as readable HTML, including status, notes, and dates", async () => {
+test("home renders the release and tool rows with local icons and readable dates", async () => {
   const response = await fetch(base);
   assert.equal(response.status, 200);
   const html = await response.text();
@@ -42,30 +43,29 @@ test("home renders the current JSON as readable HTML, including status, notes, a
           "'": "&#39;",
         })[char],
     );
-  assert.equal(
-    (html.match(/class="release-card"/g) || []).length,
-    releases.length,
-  );
-  for (const item of releases) {
-    const marker = `aria-labelledby="release-${item.id}"`;
-    assert.ok(html.includes(marker));
-    const card = html.slice(html.indexOf(marker)).split("</article>")[0];
-    for (const field of ["title", "platform", "window", "note"]) {
-      assert.ok(
-        card.includes(encoded(item[field])),
-        `${item.id}: missing ${field}`,
-      );
-    }
-    assert.ok(html.includes(`data-release-status="${item.status}"`));
-    if (item.date) assert.ok(card.includes(`datetime="${item.date}"`));
+  const releaseRows = [...html.matchAll(/<a class="home-row release-row"[\s\S]+?<\/a>/g)];
+  assert.equal(releaseRows.length, releases.length);
+  for (const [i, item] of releases.entries()) {
+    const [row] = releaseRows[i];
+    for (const field of ["title", "platform", "window", "note"])
+      if (item[field]) assert.ok(row.includes(encoded(item[field])), `${item.id}: missing ${field}`);
+    assert.ok(row.includes(`data-release-status="${item.status}"`));
+    assert.ok(row.includes(`href="${encoded(item.href)}" target="_blank" rel="noopener noreferrer"`));
+    assert.ok(row.includes(`src="/assets/home-icons/${item.icon}"`));
+    if (item.date) assert.ok(row.includes(`datetime="${item.date}"`));
+    if (item.status === "firm") assert.match(row, /class="release-countdown">in 87 days</);
+    else assert.doesNotMatch(row, /release-countdown/);
   }
-  assert.equal((html.match(/class="tool-card /g) || []).length, apps.length);
-  for (const item of apps) {
-    assert.ok(html.includes(`href="${item.href}"`));
-    assert.ok(html.includes(encoded(item.title)));
-    assert.ok(html.includes(`datetime="${item.updated}"`));
+  const toolRows = [...html.matchAll(/<a class="home-row tool-row"[\s\S]+?<\/a>/g)];
+  assert.equal(toolRows.length, apps.length);
+  for (const [i, item] of apps.entries()) {
+    const [row] = toolRows[i];
+    assert.ok(row.includes(`href="${item.href}"`));
+    assert.ok(row.includes(encoded(item.title)));
+    assert.ok(row.includes(encoded(item.description)));
+    assert.ok(row.includes(`src="/assets/home-icons/${item.icon}"`));
   }
-  assert.match(html, /class="filters"[^>]*hidden/);
+  assert.doesNotMatch(html, /2026|class="filters"|Last updated|Something good ahead/i);
   assert.doesNotMatch(html, /{{\w+}}/);
 });
 
@@ -105,7 +105,7 @@ test("local assets and app card destinations resolve; external browser dependenc
     assert.doesNotMatch(html, /<(?:script|link|img)[^>]+(?:src|href)=["']https?:/i);
     assert.doesNotMatch(html, /style="/);
     for (const [, url] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
-      // Source citations are external navigation, never browser dependencies.
+      if (page === "index.html" && releases.some((item) => item.href === url)) continue;
       if (page === "wow/index.html" && /^https:\/\//.test(url)) continue;
       assert.ok(
         url.startsWith("/") || url.startsWith("#"),
@@ -124,14 +124,7 @@ test("local assets and app card destinations resolve; external browser dependenc
     JSON.parse(await (await fetch(base + "/data/releases.json")).text()),
     releases,
   );
-  const scripts = await readFile(
-    path.join(output, "assets/filters.js"),
-    "utf8",
-  );
-  assert.doesNotMatch(
-    scripts,
-    /fetch\(|XMLHttpRequest|sendBeacon|localStorage|document\.cookie/,
-  );
+  assert.doesNotMatch(await (await fetch(base)).text(), /<script\b/i);
 });
 
 test("WoW exports readable separate profiles and the single prompt, without its raw corpus", async () => {
@@ -193,11 +186,13 @@ test("bad hand-edited data fails the build validation with a useful diagnosis", 
     () => validateData(releases, [{ ...apps[0], updated: "tomorrow" }]),
     /updated must be/,
   );
+  assert.throws(() => validateData(change("href", "javascript:alert(1)"), apps), /HTTPS URL/);
+  assert.throws(() => validateData(change("icon", "../other.svg"), apps), /local image filename/);
 });
 
 test("build is repeatable and exports no source, environment files, or provider credentials", async () => {
   const first = await readFile(path.join(output, "index.html"), "utf8");
-  await build({ basePath: "/" });
+  await build({ basePath: "/", buildDate });
   assert.equal(await readFile(path.join(output, "index.html"), "utf8"), first);
   const walk = async (dir) => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -249,7 +244,7 @@ test("Pages subpath resolves every page, asset and public data link without root
       path.join(fixture, "assets/icon.svg"),
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0h1v1H0z"/></svg>',
     );
-    await build({ basePath });
+    await build({ basePath, buildDate });
     pagesServer = createStaticServer({ basePath });
     await new Promise((resolve) => pagesServer.listen(0, "127.0.0.1", resolve));
     const origin = `http://127.0.0.1:${pagesServer.address().port}`;
@@ -260,7 +255,7 @@ test("Pages subpath resolves every page, asset and public data link without root
       assert.doesNotMatch(html, /{{\w+}}/);
       assert.match(html, /<meta name="robots" content="noindex, nofollow, noarchive">/);
       for (const [, url] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
-        // Source citations navigate to evidence; they are not browser dependencies.
+        if (route === "" && releases.some((item) => item.href === url)) continue;
         if (route === "wow/" && /^https:\/\//.test(url)) continue;
         if (url.startsWith("#")) {
           assert.ok(html.includes(`id="${url.slice(1)}"`), `${route}: missing ${url}`);
@@ -346,7 +341,7 @@ test("Pages subpath resolves every page, asset and public data link without root
         pagesServer.close((error) => (error ? reject(error) : resolve())),
       );
     await rm(fixture, { recursive: true, force: true });
-    await build({ basePath: "/" });
+    await build({ basePath: "/", buildDate });
   }
 });
 

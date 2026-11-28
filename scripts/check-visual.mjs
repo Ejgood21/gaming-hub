@@ -11,6 +11,8 @@ const catalog = JSON.parse(await readFile('apps/wow/config/specs.json', 'utf8'))
 const pointer = JSON.parse(await readFile('apps/wow/data/latest.json', 'utf8'));
 const bundle = JSON.parse(await readFile(`apps/wow/data/${pointer.patch}/profiles.json`, 'utf8'));
 const prompt = await readFile('apps/wow/per-patch-prompt.md', 'utf8');
+const releases = JSON.parse(await readFile('data/releases.json', 'utf8'));
+const tools = JSON.parse(await readFile('data/apps.json', 'utf8'));
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
   headless: true, args: ['--no-sandbox'],
@@ -52,7 +54,7 @@ async function measure(page, selector, scan = false) {
       averageSummaryCharacters: round(summaries.reduce((a,b) => a+b,0)/summaries.length),
       maxSummaryCharacters: Math.max(...summaries),
       documentHeight: document.documentElement.scrollHeight,
-      gridHeight: round(document.querySelector('.spec-grid,.release-grid').getBoundingClientRect().height),
+      gridHeight: round(document.querySelector('.spec-grid,.release-grid,.home-list').getBoundingClientRect().height),
       firstCardTop: round(rects[0].top), scrollY: round(window.scrollY),
     };
   }, selector);
@@ -62,6 +64,69 @@ async function noOverflow(page) {
   const geometry = await page.evaluate(() => ({width:innerWidth,client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
   assert.equal(geometry.width,viewport.width,'The mobile viewport must not expand to hide overflow');
   assert.ok(geometry.scroll <= geometry.client, `Horizontal overflow: ${JSON.stringify(geometry)}`);
+}
+async function checkHome(page) {
+  await noOverflow(page);
+  const text = await page.locator('body').innerText();
+  assert.doesNotMatch(text, /your gaming desk|ready for your next session|releases to watch|tools to play|your next session|last updated|something good ahead|2026/i);
+  assert.equal(await page.locator('.hero,.filters,details').count(),0);
+  assert.deepEqual(await page.locator('main h2').allTextContents(), ['Releases','Tools']);
+
+  const releaseRows = page.locator('.release-row');
+  const toolRows = page.locator('.tool-row');
+  assert.equal(await releaseRows.count(),4);
+  assert.equal(await toolRows.count(),2);
+  const localIcons = await page.locator('.home-row img').evaluateAll(images =>
+    images.filter(img => img.complete && img.naturalWidth > 0 && new URL(img.src).origin === location.origin).map(img => img.src)
+  );
+  assert.equal(new Set(localIcons).size,6);
+  for (const [i, release] of releases.entries()) {
+    const row = releaseRows.nth(i);
+    assert.equal(await row.getAttribute('href'),release.href);
+    assert.equal(await row.getAttribute('target'),'_blank');
+    assert.equal(await row.locator('.release-date').textContent(),release.window);
+    assert.match(await row.locator('.release-status').innerText(), new RegExp(release.status,'i'));
+    const colours = await row.locator('.release-date,.release-status').evaluateAll(elements =>
+      elements.map(element => getComputedStyle(element).color)
+    );
+    const expectedColour = {
+      firm:'rgb(161, 214, 184)',
+      tba:'rgb(230, 194, 142)',
+      unconfirmed:'rgb(166, 174, 188)',
+    }[release.status];
+    assert.deepEqual(colours,[expectedColour,expectedColour]);
+    const countdown = row.locator('.release-countdown');
+    if (release.status === 'firm') {
+      const utcToday = new Date().toISOString().slice(0,10);
+      const days = (Date.parse(release.date) - Date.parse(utcToday)) / 86_400_000;
+      if (days >= 0)
+        assert.equal(await countdown.textContent(), days ? `in ${days} ${days === 1 ? 'day' : 'days'}` : 'Today');
+      else assert.equal(await countdown.count(),0);
+    } else assert.equal(await countdown.count(),0);
+  }
+  for (const [i, tool] of tools.entries())
+    assert.equal(
+      await toolRows.nth(i).getAttribute('href'),
+      new URL(tool.href.slice(1),base).pathname,
+    );
+
+  const clipped = await page.locator('.home-row-title,.home-row-detail,.release-date,.release-status').evaluateAll(elements =>
+    elements.filter(element => element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight).map(element => element.textContent)
+  );
+  assert.deepEqual(clipped,[],'All row text fits');
+  const footerBottom = await page.locator('.site-footer').evaluate(element =>
+    Math.round(element.getBoundingClientRect().bottom + window.scrollY)
+  );
+  assert.ok(footerBottom <= (page.viewportSize().width === 1440 ? 844 : 1000), `Footer ends at ${footerBottom}px`);
+
+  // Start at the last navigation link and tab through every row in order.
+  await page.locator('.main-nav a').last().focus();
+  for (const row of await page.locator('.home-row').all()) {
+    await page.keyboard.press('Tab');
+    assert.ok(await row.evaluate(element => element === document.activeElement &&
+      element.matches(':focus-visible') && getComputedStyle(element).outlineWidth === '2px'));
+  }
+  return footerBottom;
 }
 try {
   for (const [name, viewport] of Object.entries({ mobile:{width:390,height:844}, desktop:{width:1440,height:900} })) {
@@ -74,9 +139,11 @@ try {
       metrics[`${name}BeforeGridLanding`] = await measure(page, '.spec-card');
       await shot(page, `${name}-before-wow`);
       metrics[`${name}BeforeGridScan`] = await measure(page, '.spec-card', true);
+      await page.setViewportSize({...viewport,height:844});
       await ready(page, baseline);
-      metrics[`${name}BeforeHome`] = await measure(page, '.release-card');
-      await shot(page, `${name}-before-home`);
+      metrics[`${name}BeforeHome`] = await measure(page, '.release-card,.release-row');
+      await shot(page, `${name}-before-home`, true);
+      await page.setViewportSize(viewport);
     }
     await ready(page, `${base}wow/`, true);
     await count(page, 40);
@@ -207,25 +274,20 @@ try {
       await page.waitForSelector('[data-spec="devourer-demon-hunter"] .icon-label.spec-art');
       assert.equal(await page.locator('[data-spec="devourer-demon-hunter"] .icon-label.spec-art').textContent(),'Devourer Demon Hunter');
     }
+    await page.setViewportSize({...viewport,height:844});
+    page.on('console', message => {
+      if (message.type() === 'error') errors.push(`${name} home: ${message.text()}`);
+    });
     await ready(page,base);
-    await noOverflow(page);
-    metrics[`${name}AfterHome`] = await measure(page,'.release-card');
-    await shot(page,`${name}-after-home`);
-    await page.getByRole('button',{name:'Firm',exact:true}).click();
-    assert.equal(await page.locator('.release-card:visible').count(),1);
-    await page.getByRole('button',{name:'All games',exact:false}).click();
-    assert.equal(await page.locator('.release-card:visible').count(),4);
-    const note = page.locator('.release-note').first();
-    if (name === 'desktop') await note.locator('summary').hover();
-    else await note.locator('summary').tap();
-    await note.locator('div').waitFor({state:'visible'});
-    await noOverflow(page);
+    metrics[`${name}AfterHome`] = await measure(page,'.release-row');
+    await shot(page,`${name}-after-home`, true);
+    metrics[`${name}AfterHome`].footerBottom = await checkHome(page);
     await context.close();
   }
   assert.deepEqual(errors,[],'No browser runtime errors');
   await writeFile(path.join(out,'measurements.json'), JSON.stringify(metrics,null,2)+'\n');
   console.log(JSON.stringify(metrics,null,2));
-  console.log('Visual acceptance passed: desktop + touch, 40 specs, icons, density, filters, grouping, details, compare, taste, prompt, and releases.');
+  console.log('Visual acceptance passed: desktop and touch, WoW controls, home layout, icons, links, dates, and keyboard focus.');
 } finally {
   await writeFile(path.join(out,'measurements.json'),JSON.stringify(metrics,null,2)+'\n');
   await browser.close();

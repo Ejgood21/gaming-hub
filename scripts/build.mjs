@@ -14,6 +14,8 @@ import { buildWow } from "../apps/wow/build.mjs";
 export const root = fileURLToPath(new URL("../", import.meta.url));
 export const output = path.join(root, "dist");
 const tftCompanionFile = "carousel-companion.html";
+const homeIcons = "assets/home-icons";
+const iconFilename = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:svg|webp|png|jpg)$/;
 export function normalizeBasePath(value) {
   if (
     typeof value !== "string" ||
@@ -64,10 +66,11 @@ const escape = (value) =>
         c
       ],
   );
-const statusLabels = { firm: "FIRM", tba: "TBA", unconfirmed: "UNCONFIRMED" };
-const artwork = Object.fromEntries(["moon", "sunset", "crystal", "arch"].map(name => [name, true]));
-const compass =
-  '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="32" r="25" stroke="currentColor" stroke-width="1.5"/><circle cx="32" cy="32" r="20" stroke="currentColor" stroke-width=".6"/><path d="m43 20-6 18-17 6 6-18z" fill="currentColor"/><path d="m43 20-11 12 5 6z" fill="#d8e8ff"/><path d="M32 3v9m0 40v9M3 32h9m40 0h9" stroke="currentColor" stroke-width="1.5"/></svg>';
+const statusLabels = { firm: "Firm", tba: "TBA", unconfirmed: "Unconfirmed" };
+const directionIcon = (path) =>
+  `<svg class="direction-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="${path}" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const externalArrow = directionIcon("M4 12 12 4M4 4h8v8");
+const toolArrow = directionIcon("M6 4l4 4-4 4");
 const head =
   '<meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <meta name="robots" content="noindex, nofollow, noarchive">\n  <meta name="theme-color" content="#0b0e14">\n  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">\n  <link rel="stylesheet" href="/assets/site.css">';
 const header = (route) => `<a class="skip-link" href="#main">Skip to content</a>
@@ -78,7 +81,7 @@ const header = (route) => `<a class="skip-link" href="#main">Skip to content</a>
     <a href="/wow/"${route === "/wow/" ? ' aria-current="page"' : ""}>WoW compass</a>
     <a href="/tft/"${route === "/tft/" ? ' aria-current="page"' : ""}>TFT companion</a>
     <a href="/placeholder/"${route === "/placeholder/" ? ' aria-current="page"' : ""}>Coming soon</a>
-  </nav><span class="header-note">YOUR NEXT SESSION</span>
+  </nav>${route === "/" ? "" : '<span class="header-note">YOUR NEXT SESSION</span>'}
 </div></header>`;
 const footer =
   '<footer class="site-footer"><div class="footer-inner"><a class="footer-brand" href="/">Personal Gaming Hub</a><div class="footer-note">No ads. No tracking.</div></div></footer>';
@@ -87,13 +90,6 @@ const validDate = (s) =>
   /^\d{4}-\d{2}-\d{2}$/.test(s) &&
   !Number.isNaN(Date.parse(s)) &&
   new Date(s).toISOString().slice(0, 10) === s;
-const formatDate = (s) =>
-  new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${s}T00:00:00Z`));
 function assert(ok, message) {
   if (!ok) throw new Error(message);
 }
@@ -119,26 +115,31 @@ export function validateData(releases, apps) {
   ]) {
     const ids = new Set();
     for (const item of items) {
-      requiredStrings(item, ["id", "title"], name);
+      requiredStrings(item, ["id", "title", "icon"], name);
       assert(
         /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.id),
         `${name}: invalid id ${item.id}`,
       );
       assert(!ids.has(item.id), `${name}: duplicate id ${item.id}`);
       ids.add(item.id);
+      assert(iconFilename.test(item.icon), `${item.id}: icon must be a local image filename`);
     }
   }
   for (const item of releases) {
     requiredStrings(
       item,
-      ["platform", "status", "window", "note", "art"],
+      ["platform", "status", "window", "href"],
       item.id,
     );
     assert(
       Object.hasOwn(statusLabels, item.status),
       `${item.id}: status must be firm, tba, or unconfirmed`,
     );
-    assert(Object.hasOwn(artwork, item.art), `${item.id}: unknown art`);
+    assert(
+      /^https:\/\/[^\s]+$/.test(item.href) && URL.canParse(item.href),
+      `${item.id}: href must be an HTTPS URL`,
+    );
+    if (Object.hasOwn(item, "note")) requiredStrings(item, ["note"], item.id);
     assert(
       item.date === null || validDate(item.date),
       `${item.id}: date must be YYYY-MM-DD or null`,
@@ -151,7 +152,7 @@ export function validateData(releases, apps) {
   for (const item of apps) {
     requiredStrings(
       item,
-      ["description", "href", "status", "updated", "icon"],
+      ["description", "href", "status", "updated"],
       item.id,
     );
     assert(
@@ -162,34 +163,52 @@ export function validateData(releases, apps) {
       ["shell", "coming-soon", "ready"].includes(item.status),
       `${item.id}: unsupported app status`,
     );
-    assert(
-      ["compass", "plus"].includes(item.icon),
-      `${item.id}: unsupported icon`,
-    );
     assert(validDate(item.updated), `${item.id}: updated must be YYYY-MM-DD`);
   }
 }
-function releaseCard(item) {
+const rowIcon = (icon) =>
+  `<img class="home-icon" src="/${homeIcons}/${escape(icon)}" width="44" height="44" alt="">`;
+function releaseCountdown(date, buildDay) {
+  const days = (Date.parse(date) - buildDay) / 86_400_000;
+  if (days === 0) return "Today";
+  if (days < 0) return "";
+  return `in ${days} ${days === 1 ? "day" : "days"}`;
+}
+function releaseCard(item, buildDay) {
   const date = item.date
     ? `<time datetime="${escape(item.date)}">${escape(item.window)}</time>`
     : escape(item.window);
-  return `<article class="release-card" data-release-status="${item.status}" aria-labelledby="release-${item.id}">
-  <div class="release-content"><span class="badge badge-${item.status}">${statusLabels[item.status]}</span><h3 id="release-${item.id}">${escape(item.title)}</h3><p class="platform">${escape(item.platform)}</p><p class="release-date">${date}</p><details class="release-note"><summary>${escape(item.note)}</summary><div>${escape(item.note)}</div></details></div>
-</article>`;
+  const countdown = item.status === "firm" ? releaseCountdown(item.date, buildDay) : "";
+  return `<li>
+  <a class="home-row release-row" data-release-status="${item.status}" href="${escape(item.href)}" target="_blank" rel="noopener noreferrer">
+    ${rowIcon(item.icon)}
+    <span class="home-row-text">
+      <span class="home-row-title">${escape(item.title)}</span>
+      <span class="home-row-detail">${escape(item.platform)}${item.note ? ` <span aria-hidden="true">·</span> ${escape(item.note)}` : ""}</span>
+    </span>
+    <span class="release-schedule">
+      <span class="release-date">${date}</span>
+      <span class="release-status">${statusLabels[item.status]}${countdown ? ` <span aria-hidden="true">·</span> <span class="release-countdown">${countdown}</span>` : ""}</span>
+    </span>
+    ${externalArrow}<span class="sr-only">(opens in a new tab)</span>
+  </a>
+</li>`;
 }
 function appCard(item) {
-  const label = {
-    shell: "APP SHELL",
-    "coming-soon": "COMING SOON",
-    ready: "READY TO PLAY",
-  }[item.status];
-  return `<a class="tool-card ${item.status === "coming-soon" ? "future" : "featured"}" href="${escape(item.href)}" aria-labelledby="app-${item.id}">
-  <div class="tool-top"><span class="tool-icon icon-${item.icon}" aria-hidden="true">${item.icon === "compass" ? compass : "+"}</span><span class="badge ${item.status === "coming-soon" ? "badge-soon" : "badge-shell"}">${label}</span></div>
-  <h3 id="app-${item.id}">${escape(item.title)}</h3><p title="${escape(item.description)}">${escape(item.description)}</p><div class="tool-meta"><span>Last updated <time datetime="${item.updated}">${formatDate(item.updated)}</time></span><span class="tool-arrow" aria-hidden="true"><svg class="direction-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 12 12 4M4 4h8v8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
-</a>`;
+  return `<li>
+  <a class="home-row tool-row" href="${escape(item.href)}">
+    ${rowIcon(item.icon)}
+    <span class="home-row-text">
+      <span class="home-row-title">${escape(item.title)}</span>
+      <span class="home-row-detail">${escape(item.description)}</span>
+    </span>
+    ${toolArrow}
+  </a>
+</li>`;
 }
 export async function build({
   basePath = process.env.BASE_PATH ?? "/gaming-hub/",
+  buildDate = new Date(),
 } = {}) {
   basePath = normalizeBasePath(basePath);
   const releases = JSON.parse(
@@ -199,6 +218,13 @@ export async function build({
     await readFile(path.join(root, "data/apps.json"), "utf8"),
   );
   validateData(releases, apps);
+  const cachedIcons = new Set(
+    (await readdir(path.join(root, homeIcons), { withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name),
+  );
+  for (const item of [...releases, ...apps])
+    assert(cachedIcons.has(item.icon), `${item.id}: missing ${homeIcons}/${item.icon}`);
   const directories = (
     await readdir(path.join(root, "apps"), { withFileTypes: true })
   ).filter((d) => d.isDirectory() && !d.name.startsWith("_"));
@@ -207,7 +233,7 @@ export async function build({
       /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(d.name),
       `Invalid app folder: ${d.name}`,
     );
-  // Validate card destinations before deleting the previous output.
+  // Validate tool destinations before deleting the previous output.
   for (const app of apps) {
     const [route, fragment] = app.href.slice(1).split("/");
     assert(
@@ -225,22 +251,19 @@ export async function build({
         `${app.id}: missing ${fragment} anchor`,
       );
   }
-  const render = (html, route) =>
-    withBasePath(
+  const buildDay = Date.parse(buildDate.toISOString().slice(0, 10));
+  const releaseCards = releases.map((item) => releaseCard(item, buildDay)).join("\n");
+  const appCards = apps.map(appCard).join("\n");
+  const render = (html, route) => {
+    const tokens = { head, header: header(route), footer, releaseCards, appCards };
+    return withBasePath(
       html.replace(
-        /{{(head|header|footer|releaseCards|appCards|compassIcon)}}/g,
-        (_, key) =>
-          ({
-            head,
-            header: header(route),
-            footer,
-            releaseCards: releases.map(releaseCard).join("\n"),
-            appCards: apps.map(appCard).join("\n"),
-            compassIcon: compass,
-          })[key],
+        /{{(head|header|footer|releaseCards|appCards)}}/g,
+        (_, key) => tokens[key],
       ),
       basePath,
     );
+  };
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
   for (const file of ["index.html", "404.html"])
@@ -301,7 +324,7 @@ export async function build({
   await buildWow({ root, output, basePath });
 
   console.log(
-    `Built dist/ for ${basePath}: home + ${directories.length} apps, ${releases.length} releases, ${apps.length} tool cards.`,
+    `Built dist/ for ${basePath}: home + ${directories.length} apps, ${releases.length} releases, ${apps.length} tools.`,
   );
 }
 if (
