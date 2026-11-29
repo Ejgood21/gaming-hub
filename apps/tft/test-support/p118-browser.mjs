@@ -8,9 +8,7 @@ async function checkMainCopy(page) {
   assert.doesNotMatch(text,devCopy);
   assert.doesNotMatch(text,/Shift \+ number/i);
   assert.equal(await page.locator('[data-tempo]').count(),0);
-  for (const rule of await page.locator('.opener-banner li').allTextContents()) {
-    assert.doesNotMatch(rule,/Patch 18\.3b/);
-  }
+  assert.equal(await page.locator('.opener-banner').count(),0);
   assert.equal(await page.locator('#saved').innerText(),'Saved in this browser');
   assert.match(await page.locator('#academy-status').innerText(),/^Live · Patch 18\.7/);
   assert.match(await page.locator('.footer').innerText(),/Recipes · Patch 18\.7 · TFT Academy/);

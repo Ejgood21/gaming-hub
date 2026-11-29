@@ -1,10 +1,30 @@
 (() => {
   let expanded=false,catalogSignature='',exploring=false,lastComp=state.activeComp?.id||'',unitCost=0,specialType='all';
-  const panel=document.createElement('section');panel.id='comp-finder';panel.className='panel comp-finder';panel.setAttribute('aria-labelledby','finder-title');
-  panel.innerHTML=`<div class="finder-heading"><div><h2 id="finder-title">Explore builds</h2><p>Find an Academy plan with your items and augments.</p></div></div>
-  <div class="explore-inputs"><section class="explore-board"><div class="explore-label"><h3>Current champions</h3></div><div class="unit-search-row"><label class="visuallyhidden" for="explore-unit-search">Add a champion</label><input id="explore-unit-search" class="search" placeholder="Find a champion…" autocomplete="off" type="search" aria-controls="explore-unit-results"><button id="explore-browse" class="quiet">Browse</button></div><div id="explore-unit-results" class="unit-search-results" hidden></div><div id="explore-current-units" class="current-units"></div></section>
-  <section class="explore-inventory"><div class="finder-controls"><label for="first-augment-trigger">First augment</label><select id="first-augment"></select></div><p id="augment-note" class="finder-note"></p><div class="explore-label"><h3>Completed items</h3><button id="explore-items-open" class="quiet">Browse all</button></div><div class="owned-search-wrap"><label class="visuallyhidden" for="owned-item-search">Add an owned completed item</label><input id="owned-item-search" class="search" type="search" placeholder="Add owned item… Rageblade, emblem, radiant…" autocomplete="off" aria-controls="owned-item-results"><div id="owned-item-results" hidden></div></div><div id="explore-owned-items"></div></section></div>
-  <p id="finder-tier-notice" class="finder-note"></p><div class="finder-list-heading"><strong></strong><span></span></div><div id="comp-suggestions"></div><button id="finder-more" class="quiet"></button>
+  const panel=document.createElement('section');panel.id='comp-finder';panel.className='panel comp-finder';panel.setAttribute('aria-label','Explore builds');
+  panel.innerHTML=`<div class="explore-inputs">
+    <div class="explore-board">
+      <div class="unit-search-row">
+        <label class="visuallyhidden" for="explore-unit-search">Add a champion</label>
+        <input id="explore-unit-search" class="search" placeholder="Enter current champions" autocomplete="off" type="search" aria-controls="explore-unit-results">
+        <button id="explore-browse" class="quiet">Browse</button>
+        <div id="explore-unit-results" class="unit-search-results" hidden></div>
+      </div>
+      <div id="explore-current-units" class="current-units"></div>
+    </div>
+    <div class="explore-inventory">
+      <div class="finder-controls"><select id="first-augment"></select></div>
+      <div class="owned-search-row">
+        <div class="owned-search-wrap">
+          <label class="visuallyhidden" for="owned-item-search">Add an owned completed item</label>
+          <input id="owned-item-search" class="search" type="search" placeholder="Enter owned items" autocomplete="off" aria-controls="owned-item-results">
+          <div id="owned-item-results" hidden></div>
+        </div>
+        <button id="explore-items-open" class="quiet">Browse all</button>
+      </div>
+      <div id="explore-owned-items"></div>
+    </div>
+  </div>
+  <p id="finder-tier-notice" class="finder-note"></p><div class="finder-list-heading"><strong></strong></div><div id="comp-suggestions"></div><button id="finder-more" class="quiet"></button>
   <details class="finder-method"><summary>How this is ranked</summary><p>Builds are ranked by Academy tier and how well they fit what you have, with Academy builds for your emblems first.</p></details>`;
   document.querySelector('.plan-queue').prepend(panel);
   const exploreInputs=panel.querySelector('.explore-inputs');
@@ -22,7 +42,6 @@
   const alternativeButton=alternatives.querySelector('button');
   const compFit=document.getElementById('comp-fit');
   const alternativeStatus=alternatives.querySelector('p');
-  const inputList=new Intl.ListFormat('en');
   const mode=document.createElement('button');mode.id='explore-mode';mode.className='quiet';mode.textContent='Explore builds';document.querySelector('.actions').prepend(mode);
   mode.addEventListener('click',()=>{
     exploring=!exploring;draw();
@@ -115,7 +134,7 @@
   const unitChips=units=>units.map(u=>`<span class="fit-unit" title="${esc(u.name)} ${u.stars}★${u.targetStars&&u.targetStars>u.stars?' → target '+u.targetStars+'★':''}" aria-label="${esc(u.name)}, ${u.stars} stars">${IconUI.champion(u.apiName)}<b>${u.stars}★</b></span>`).join('');
   function drawBoard(){
     const units=CompFinder.units(state);
-    document.getElementById('explore-current-units').innerHTML=units.map(u=>`<div class="current-unit"><div>${IconUI.champion(u.apiName)}<strong>${esc(u.name)}</strong><button class="unit-remove" data-unit-remove="${esc(u.apiName)}" aria-label="Remove ${esc(u.name)}">×</button></div><div class="unit-stars" role="group" aria-label="${esc(u.name)} star level">${[1,2,3].map(n=>`<button data-unit-stars="${n}" data-unit="${esc(u.apiName)}" data-focus="unit-${esc(u.apiName)}-${n}" aria-pressed="${u.stars===n}" aria-label="${esc(u.name)} ${n} star${n>1?'s':''}">${n}★</button>`).join('')}</div></div>`).join('')||'<p class="finder-note">No champions recorded.</p>';
+    document.getElementById('explore-current-units').innerHTML=units.map(u=>`<div class="current-unit"><div>${IconUI.champion(u.apiName)}<strong>${esc(u.name)}</strong><button class="unit-remove" data-unit-remove="${esc(u.apiName)}" aria-label="Remove ${esc(u.name)}">×</button></div><div class="unit-stars" role="group" aria-label="${esc(u.name)} star level">${[1,2,3].map(n=>`<button data-unit-stars="${n}" data-unit="${esc(u.apiName)}" data-focus="unit-${esc(u.apiName)}-${n}" aria-pressed="${u.stars===n}" aria-label="${esc(u.name)} ${n} star${n>1?'s':''}">${n}★</button>`).join('')}</div></div>`).join('');
     if(unitsDialog.open)drawUnitDialog();drawSearch();
   }
   function draw(){
@@ -131,8 +150,7 @@
     document.querySelector('.centercol').classList.toggle('exploring-plan',!!state.activeComp&&exploring);
     alternatives.hidden=!state.activeComp;
     const current=Academy.currentGuide(state),guide=current||Academy.guide(state);
-    const inputs=CompFinder.fitInputs(state),basis=inputList.format(inputs);
-    const tierOnly=!inputs.length;
+    const tierOnly=!CompFinder.fitInputs(state).length;
     const fit=current&&CompFinder.evaluate(state,current);
     compFit.hidden=!state.activeComp;
     const tier=fit?.unlocked?'X · Unlocked':guide?.tier==='X'&&fit?'X · Situational':guide?.tier;
@@ -154,7 +172,7 @@
         ? `<button class="owned-emblem" data-explore-emblem="${esc(item.apiName)}" aria-haspopup="dialog" aria-label="Explore ${name}">${icon(q.item)}</button>`
         : icon(q.item);
       return `<span class="explore-owned" title="${name}">${art}<button data-owned-remove="${esc(q.uid)}" aria-label="Remove owned ${name}">×</button></span>`;
-    }).join('')||'<span class="finder-note">No completed items recorded</span>';
+    }).join('');
     if(itemsDialog.open)drawItemsDialog();
     const selected=state.firstAugment||'';
     const catalog=CompFinder.augments().map(a=>({...a,value:a.ids.includes(selected)?selected:a.apiName}));
@@ -167,15 +185,10 @@
       select.value=selected;picker.refresh();
     }
     const {rows,tierNotice,notice,guidance}=CompFinder.recommendations(state);
-    const note=panel.querySelector('#augment-note');
-    const held=CompFinder.heldAugments(state).length,hasMatch=rows.some(r=>r.augmentMatches.some(a=>a.academy||a.recommended));
-    note.textContent=held?(hasMatch?'★ marks builds that suit your augment.':''):'Optional · select your 2-1 augment.';
-    note.title=CompFinder.augment(selected)?.description||'';
     panel.querySelector('#finder-tier-notice').textContent=tierNotice;
     const listHeading=panel.querySelector('.finder-list-heading');
     listHeading.hidden=!rows.length;
     listHeading.querySelector('strong').textContent=tierOnly?'TFT Academy tier list':'Closest routes from what you have';
-    listHeading.querySelector('span').textContent=tierOnly?'Record items or augments to personalize the ranking.':`Ranked using Academy tiers and your ${basis}.`;
     const groupLabels=['Academy routes for owned emblems','Other available builds','Builds with unmet requirements'];
     const visibleRows=expanded?rows:rows.slice(0,5);
     panel.querySelector('#comp-suggestions').innerHTML=visibleRows.map((r,n)=>{
