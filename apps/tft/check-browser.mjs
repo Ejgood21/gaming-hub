@@ -5,6 +5,7 @@ import {checkAugmentReferencesAndCarousel, checkChampionStats, checkAugmentRerol
 import {checkChampionOptionalPlay} from './test-support/p116-browser.mjs';
 import {checkComponentPriorities} from './test-support/p117-browser.mjs';
 import {checkStyleAndText} from './test-support/p118-browser.mjs';
+import {checkCompactEntries} from './test-support/p119-browser.mjs';
 
 const require = createRequire(import.meta.url);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -100,11 +101,7 @@ async function replayFixtures() {
 
   await page.goto(origin);
   await page.getByText('Live · Patch 18.3b',{exact:false}).waitFor();
-  const opener = page.getByRole('region',{name:'Opener guide Patch 18.3b',exact:true});
-  await opener.waitFor();
-  const openerRules = await opener.locator('li').allTextContents();
-  assert.ok(openerRules.length>=2 && openerRules.length<=3);
-  assert.ok(openerRules.every(rule=>!rule.includes('Patch 18.3b')));
+  assert.equal(await page.locator('.opener-banner').count(),0);
   const utility = page.getByLabel('More options',{exact:true});
   const expectedUtilities = ['Import a game','How it works','Settings'];
   for(let n=0;n<3;n++){
@@ -206,7 +203,7 @@ async function replayFixtures() {
   const card = name => page.locator('#queue .qcard').filter({has:page.getByRole('heading',{name,exact:true})});
   const holders = name => card(name).locator('.item-owner').allTextContents();
   const hero = page.locator('#next-build');
-  assert.equal(await page.locator('.opener-banner').isVisible(),false);
+  assert.equal(await page.locator('.opener-banner').count(),0);
   assert.equal(await page.locator('#augment-priority').innerText(),'2-1: Econ › Item › Combat');
   const lockedFit = async () => Number(await page.locator('#comp-fit').getAttribute('data-fit-score'));
   const carouselPriorities = () => page.locator('#shopping .need').allTextContents();
@@ -375,7 +372,7 @@ async function replayFixtures() {
   },code);
   await page.locator('#app-title').getByText('Azir Rammus',{exact:true}).waitFor();
   await page.locator('.plan-champions > summary').click();
-  assert.equal(await page.getByRole('heading',{name:'Current champions',exact:true}).isVisible(),true);
+  assert.equal(await page.getByRole('searchbox',{name:'Add a champion',exact:true}).isVisible(),true);
   assert.deepEqual((await savedPlan()).currentUnits,beforePaste.currentUnits);
   const aluneStars=page.getByRole('button',{name:'Alune 2 stars',exact:true});
   await aluneStars.click();
@@ -408,6 +405,7 @@ async function replayAugmentFixtures() {
     await routeFixture(page,fixture);
     await page.goto(origin);
     await checkStyleAndText(page,width);
+    await checkCompactEntries(page,width);
     const alune = await checkEmblemAiming(page,{expectedUnownedRank:8});
     await checkChampionStats(page);
     await checkMarkMade(page);
@@ -419,7 +417,7 @@ async function replayAugmentFixtures() {
     await checkChampionOptionalPlay(page);
     await checkComponentPriorities(page);
     assert.deepEqual(errors,[]);
-    console.log(`${width} × 844 · 18.7 fixture · 2-1 offers, rerolls, comp flip, item grants, Yi Rengar #8/#8/#19, Mark made, augment references, menu, Carousel agreement, champion stats, champion-optional play, paste, anvil, P1.17 component priorities and P1.18 style and copy passed · zero console errors`);
+    console.log(`${width} × 844 · 18.7 fixture · 2-1 offers, rerolls, comp flip, item grants, Yi Rengar #8/#8/#19, Mark made, augment references, menu, Carousel agreement, champion stats, champion-optional play, paste, anvil, P1.17 component priorities, P1.18 style and copy, and P1.19 compact entries passed · zero console errors`);
     await page.close();
   }
 }
@@ -436,6 +434,7 @@ async function replayLive() {
     });
     await page.goto(origin);
     await checkStyleAndText(page,width);
+    await checkCompactEntries(page,width);
     const alune = await checkEmblemAiming(page);
     await checkChampionStats(page);
     await checkMarkMade(page);
@@ -451,7 +450,7 @@ async function replayLive() {
       assert.ok(sourcePaths.has(path),`Missing successful live response for ${path}`);
     }
     assert.deepEqual([alune.rank,karma.tearOnly.rank,karma.beforeAim.rank,karma.afterAim.rank],[8,8,19,19]);
-    console.log(`${width} × 844 · Live Set 18 Patch 18.7 · 2-1 offers, rerolls, comp flip, item grants, emblem Aim, portraits, Mark made, augment references, menu, Carousel agreement, champion stats, champion-optional play, paste, anvil, P1.17 component priorities and P1.18 style and copy passed · ${errors.length-previousErrors} console errors`);
+    console.log(`${width} × 844 · Live Set 18 Patch 18.7 · 2-1 offers, rerolls, comp flip, item grants, emblem Aim, portraits, Mark made, augment references, menu, Carousel agreement, champion stats, champion-optional play, paste, anvil, P1.17 component priorities, P1.18 style and copy, and P1.19 compact entries passed · ${errors.length-previousErrors} console errors`);
     await page.close();
   }
   assert.deepEqual(errors,[]);

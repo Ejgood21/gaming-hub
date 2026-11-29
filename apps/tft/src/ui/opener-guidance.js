@@ -4,11 +4,6 @@
     reroll: ['Item › Combat › Econ', 'Combat › Item › Econ', 'Combat › Item › Econ'],
     flex: ['Item › Combat › Econ', 'Item › Combat › Econ', 'Item › Combat › Econ']
   };
-  const panel = document.createElement('section');
-  panel.className = 'opener-banner';
-  panel.setAttribute('aria-label', OpenerGuidance.label);
-  panel.innerHTML = `<h2><a href="${OpenerGuidance.source}" target="_blank" rel="noopener">${OpenerGuidance.label}</a></h2><ul></ul>`;
-  const rules = panel.querySelector('ul');
   const priority = document.createElement('button');
   priority.type = 'button';
   priority.setAttribute('aria-haspopup', 'dialog');
@@ -18,12 +13,9 @@
   priority.className = 'augment-priority';
   const workspace = document.querySelector('.workspace');
   const shopping = document.querySelector('.shopping');
-  document.getElementById('next-build').after(panel, priority);
+  document.getElementById('next-build').after(priority);
 
   function draw() {
-    const openers = OpenerGuidance.forPlan(state);
-    panel.hidden = !openers.length;
-    rules.innerHTML = openers.map(text => `<li>${esc(text)}</li>`).join('');
     priority.hidden = !state.activeComp;
     if (state.activeComp) {
       // Reviewing the chooser does not advance the next unrecorded round.

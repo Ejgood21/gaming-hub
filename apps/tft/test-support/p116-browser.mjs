@@ -82,8 +82,8 @@ export async function checkChampionOptionalPlay(page) {
   const afterPaste = await saved(page);
   checkImportedPlan(beforePaste,afterPaste,destination);
   await page.locator('.plan-champions > summary').click();
-  await page.getByText('No champions recorded.',{exact:true}).waitFor();
-  assert.equal(await page.locator('.current-unit').count(),0);
+  await page.getByRole('searchbox',{name:'Add a champion',exact:true}).waitFor();
+  assert.equal(await page.locator('#explore-current-units').innerHTML(),'');
   assert.notEqual(await nextBuild(),bannerBefore);
   assert.notEqual(await carouselTarget(),carouselBefore);
   assert.equal(await carouselTarget(),'For '+await nextBuild());
