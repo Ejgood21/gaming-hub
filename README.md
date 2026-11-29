@@ -2,7 +2,7 @@
 
 A single, public static home for personal gaming tools, intentionally approved for public hosting by the owner on **2026-10-27**. One public repository, one GitHub Pages deployment, one shared theme. It contains public game data only, with no personal data, secrets, app accounts, backend, database, analytics, advertising, or tracking. **This is separate from Weather To Wear**: no shared code, design, credentials, or hosting.
 
-The hub includes four seeded release cards, the WoW Spec Playstyle Compass dashboard, and two clearly marked coming-soon slots. WoW profiles are separate for raid and Mythic+, with feel filters, taste matching, comparison, provenance, and a built-in patch-refresh prompt. The first dataset has incomplete source coverage; unknown values are labeled explicitly. The releases are the owner's supplied watchlist, not a live or independently verified news feed. In particular, the GTA PC window is explicitly unconfirmed.
+The hub includes a four-game release watchlist, the WoW Spec Playstyle Compass, and the TFT Carousel Companion. WoW profiles are separate for raid and Mythic+, with feel filters, taste matching, comparison, provenance, and a built-in patch-refresh prompt. The owner maintains the release watchlist. The GTA PC window is unconfirmed.
 
 ## Local development
 
@@ -26,7 +26,7 @@ npm run validate # validate the current versioned WoW profiles
 
 `package-lock.json` pins the dependencies. The static hub builder uses an isolated Vite build in `apps/wow/build.mjs` to render and hydrate the React dashboard inside the shared shell. React, React DOM, Lucide, YAML, Ajv/Ajv Formats, and Undici are pinned dependencies; Vite is a build dependency. No runtime API service or browsing credentials are required.
 
-The build renders the release cards and all 80 WoW content profiles into real HTML for reading **without JavaScript**. Browser JavaScript adds release filters and the WoW filters, detail/comparison controls, copy action, and browser-local taste/shortlist preferences. It does not fetch profile data. The theme uses local CSS and system fonts. Blizzard icons are cached in the repository; if a cached file fails to load, the UI retries the same artwork on the Wowhead CDN and then uses its readable identity label.
+The build renders the release and tool rows and all 80 WoW content profiles into HTML for reading **without JavaScript**. WoW's browser JavaScript adds filters, detail and comparison controls, copying, and browser-local taste and shortlist preferences. The hub uses local CSS, system fonts, and cached icons. The WoW dashboard can also retry missing Blizzard art on the Wowhead CDN.
 
 ## Compact explorer and original icon art
 
@@ -48,7 +48,7 @@ PLAYWRIGHT_MODULE=/tmp/hub-browser/node_modules/playwright/index.mjs \
 CHROMIUM_PATH=/path/to/chromium npm run check:visual
 ```
 
-Set `BASELINE_URL` to a separately served checkout of `92e160a` to reproduce the before/after measurements, or omit it to check the refreshed UI. `UI_URL` defaults to `http://127.0.0.1:4173/gaming-hub/`; screenshots and measurements go to `work/visual-check/` unless `UI_OUTPUT` is set. The check covers 1440×900 desktop and 390×844 touch layouts, every card icon, filters, disclosure behavior, class grouping/jumps, details, comparison, taste persistence, release filtering, and prompt copying.
+Set `BASELINE_URL` to a separately served checkout to capture before screenshots and measurements. For the home cleanup, use `7608dcfc`. `UI_URL` defaults to `http://127.0.0.1:4173/gaming-hub/`. Screenshots and measurements go to `work/visual-check/` unless you set `UI_OUTPUT`. The check covers the home at 1440×844 and 390×844, including row links, icons, dates, and keyboard focus. It also exercises the WoW dashboard controls at 1440×900 and 390×844.
 
 ## Repository layout
 
@@ -69,7 +69,7 @@ apps/
     per-patch-prompt.md      Single source for the in-app refresh prompt
   placeholder/              /placeholder/ — two coming-soon slots
   _template/                Copy-me app starter; not published
-assets/                     Shared theme, filter JS, favicon
+assets/                     Shared theme, favicon, cached home icons
 data/                       Editable public display data
   releases.json             Editable release watchlist
   apps.json                 Home tool cards and update dates
@@ -102,25 +102,26 @@ Each entry has this shape:
   "status": "firm",
   "date": "2027-02-23",
   "window": "Tue, Feb 23, 2027",
-  "note": "Back to Albion. Available on Game Pass from day one.",
-  "art": "arch"
+  "href": "https://www.xbox.com/en-US/games/Fable",
+  "icon": "fable.svg"
 }
 ```
 
 - `id`: unique lowercase words separated by hyphens.
-- `status`: exactly `firm`, `tba`, or `unconfirmed`. The card always spells out the status; color is not the only signal.
-- `date`: `YYYY-MM-DD` for an exact date, or `null` when unknown. A firm release requires a valid exact date.
-- `window`: human-readable date/window. Keep this in sync with `date` when editing; for example `Expected 2026`, `Date TBA`, or `Q1 2027?`.
-- `platform` and `note`: short, plain text. Put uncertainty in the note too. Text is HTML-escaped by the build.
-- `art`: one of `moon`, `sunset`, `crystal`, or `arch`. These are decorative local illustrations, not official cover art.
+- `status` is `firm`, `tba`, or `unconfirmed`. The row displays the status word alongside the matching date colour.
+- `date` is `YYYY-MM-DD` or `null`. A firm release needs an exact date, which the build uses to compute the countdown in UTC calendar days.
+- `window` is the displayed date or release window. Keep it in sync with `date`.
+- `platform` is plain text. Add an optional `note` when it changes how the window should be read.
+- `href` is the official game's HTTPS URL. The row opens it in a new tab.
+- `icon` is a filename in `assets/home-icons/`. Cache the icon in the repository so the build and browser can use the local copy.
 
-The four starting cards are The Duskbloods (TBA, expected 2026, Switch 2 exclusive), GTA 6 on PC (unannounced; unconfirmed Q1 2027 report), Fellowship 1.0 (TBA; seasonal content ended after Season 3), and Fable on PC (firm Tue Feb 23, 2027; day-one Game Pass), as requested in the brief. Confirm new announcements before changing a status to firm.
+Run `node scripts/cache-home-icons.mjs` to refresh the pinned tool art. The release glyphs live in the same directory.
 
 ## Add a new app
 
 1. Copy `apps/_template/` to `apps/your-tool/`. Use lowercase words separated by hyphens, without a leading underscore.
 2. Edit the new `index.html`: title, meta description, heading, and content. Keep `{{head}}`, `{{header}}`, `{{footer}}`, and `<main id="main" tabindex="-1">` for the shared nav, theme, and skip link.
-3. In `data/apps.json`, add a card or replace one of the two placeholder cards:
+3. Add the tool to `data/apps.json` with its local icon.
 
    ```json
    {
@@ -128,13 +129,13 @@ The four starting cards are The Duskbloods (TBA, expected 2026, Switch 2 exclusi
      "title": "Your tool",
      "description": "One sentence explaining what it does.",
      "href": "/your-tool/",
-     "status": "coming-soon",
+     "status": "ready",
      "updated": "2026-10-26",
-     "icon": "plus"
+     "icon": "your-tool.svg"
    }
    ```
 
-4. Set `updated` to the date you changed the tool. Status is `coming-soon`, `shell`, or `ready`; icon is `plus` or `compass`.
+4. Set `updated` to the date you changed the tool and put the icon in `assets/home-icons/`. Status is `coming-soon`, `shell`, or `ready`.
 5. Run `npm test` and `npm run build`, then open `/your-tool/` using the local server. Check a phone-sized viewport and disable JavaScript to check reading.
 6. Commit and merge/push to `main`. The new folder is discovered automatically, and the card links to it in the **same site**. No new hosting project or router configuration is needed.
 

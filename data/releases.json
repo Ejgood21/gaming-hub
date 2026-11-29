@@ -5,9 +5,10 @@
     "platform": "Switch 2 exclusive",
     "status": "tba",
     "date": null,
-    "window": "Expected 2026",
-    "note": "A new world from FromSoftware. Exact release date TBA.",
-    "art": "moon"
+    "window": "2027",
+    "note": "Delayed. No month or season announced.",
+    "href": "https://www.theduskbloods.jp/",
+    "icon": "the-duskbloods.svg"
   },
   {
     "id": "gta-6-pc",
@@ -16,8 +17,9 @@
     "status": "unconfirmed",
     "date": null,
     "window": "Q1 2027?",
-    "note": "PC version unannounced; Q1 2027 is an unconfirmed report.",
-    "art": "sunset"
+    "note": "PC version unannounced.",
+    "href": "https://www.rockstargames.com/VI",
+    "icon": "gta-6.svg"
   },
   {
     "id": "fellowship",
@@ -26,8 +28,8 @@
     "status": "tba",
     "date": null,
     "window": "Date TBA",
-    "note": "Seasonal content ended after Season 3; watching for 1.0.",
-    "art": "crystal"
+    "href": "https://coffeestain.com/game/fellowship/",
+    "icon": "fellowship.svg"
   },
   {
     "id": "fable-pc",
@@ -36,7 +38,7 @@
     "status": "firm",
     "date": "2027-02-23",
     "window": "Tue, Feb 23, 2027",
-    "note": "Back to Albion. Available on Game Pass from day one.",
-    "art": "arch"
+    "href": "https://www.xbox.com/en-US/games/Fable",
+    "icon": "fable.svg"
   }
 ]
