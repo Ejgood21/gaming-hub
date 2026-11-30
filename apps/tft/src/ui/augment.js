@@ -1,6 +1,5 @@
 const AugmentUI=(()=>{
   let activeSlot=0,query='',searchRows=[],variants=null,searchIndex=0,result=null,contextKey='',lastSearchResults,lastOffersHTML,reference=null;
-  const button=document.createElement('button');button.id='augment-open';button.textContent='Augment choices';document.querySelector('.decision-controls').append(button);
   const selected=document.createElement('div');selected.id='chosen-augments';selected.className='chosen-augments';document.querySelector('.decision-controls').after(selected);
   const modal=document.createElement('dialog');modal.id='augment-dialog';modal.setAttribute('aria-labelledby','augment-title');
   modal.innerHTML=`<div class="modal-heading"><h2 id="augment-title">Choose your augment</h2><button data-close="augment-dialog" aria-label="Close augment chooser">×</button></div>
@@ -54,14 +53,16 @@ const AugmentUI=(()=>{
       const r=comparison.rows.find(r=>r.slot===slot),awaiting=o.awaiting?.[slot],active=slot===activeSlot?'active-slot':'';
       if(!r)return `<article class="augment-offer empty-offer ${active}" ${id?'data-verdict="avoid"':''}><button data-offer-edit="${slot}"><span>${slot+1}</span>${awaiting?'Awaiting replacement':id?'Do not take unavailable offer':'Add offer '+(slot+1)}</button></article>`;
       const a=r.augment,reroll=comparison.rerolls.find(row=>row.slot===slot);
-      const reasons=r.reasons.map(x=>x.text);
+      const reasons=r.reasons.map(x=>x.text).filter(text=>text!==r.phrase);
       if(reroll)reasons[0]=reroll.reason;
-      if(comparison.academyNotice)reasons.push(comparison.academyNotice);
+      const phrase=r.fitComps?.length
+        ? esc(r.fitPrefix)+' '+r.fitComps.map(comp=>IconUI.championLabel(comp.title,comp.mainChampion?.apiName||comp.title)).join(' · ')
+        : esc(r.phrase);
       const rounds=(r.rounds||[]).map(round=>`<button class="quiet" data-offer-move="${round}" data-augment-id="${esc(id)}">Enter at ${AugmentAdvisor.stages[round]}</button>`).join('');
       return `<article class="augment-offer ${active}" data-verdict="${r.verdict}">
         <div class="augment-offer-heading"><button data-offer-edit="${slot}" aria-label="Change offer ${slot+1}: ${esc(a.name)}">${esc(a.name)}</button><strong class="augment-verdict-line">${esc(r.verdictLine)}</strong></div>
-        <p class="augment-phrase">${esc(r.phrase)}</p>
-        <details class="augment-description"><summary>Why and effect</summary><ul>${reasons.map(text=>`<li>${esc(text)}</li>`).join('')}</ul><p>${esc(a.description)}</p>${rounds}</details>
+        <p class="augment-phrase">${phrase}</p>
+        <details class="augment-description"><summary>Why and effect</summary>${reasons.length?'<ul>'+reasons.map(text=>`<li>${esc(text)}</li>`).join('')+'</ul>':''}<p>${esc(a.description)}</p>${rounds}</details>
         <div class="augment-offer-actions"><button class="augment-take" data-augment-take="${slot}" ${r.invalid?'disabled':''}>${r.offRound?'Took this at '+AugmentAdvisor.stages[o.round]:'Took this'}</button>
         <button class="augment-reroll" data-offer-replace="${slot}">Reroll this offer</button></div>
       </article>`;
@@ -114,7 +115,6 @@ const AugmentUI=(()=>{
       input.focus();
     }else open(round,id);
   }
-  button.addEventListener('click',()=>open());
   input.addEventListener('input',e=>{if(reference)showReference(null);query=e.target.value;variants=null;searchIndex=0;search();});
   input.addEventListener('keydown',e=>{if(e.key==='Enter'&&searchRows[searchIndex]){e.preventDefault();pick(searchRows[searchIndex]);}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();searchIndex+=e.key==='ArrowDown'?1:-1;search();}else if(e.key==='Escape'&&query){e.preventDefault();e.stopPropagation();if(variants){variants=null;}else{query='';input.value='';}searchIndex=0;search();}});
   document.addEventListener('click',e=>{
@@ -137,6 +137,8 @@ const AugmentUI=(()=>{
         const items=AugmentAdvisor.itemGrants(augment).map(({name,count})=>count>1?`${count} × ${name}`:name);
         const added=new Intl.ListFormat().format(items);
         toast(added?`Augment recorded. Added ${added}.`:'Augment recorded.');
+        const anvilType=AugmentAdvisor.anvilType(augment);
+        if(anvilType)AnvilUI.open(anvilType);
       }
     }
   });

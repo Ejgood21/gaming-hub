@@ -51,8 +51,8 @@ const AnvilUI=(()=>{
     }).join('')||(mode==='compare'?'':'<p class="decision-note">No matching items.</p>');
     drawSearch();
   }
-  function open(){type='components';mode='browse';setQuery();draw(true);modal.showModal();}
-  document.getElementById('anvil-open').addEventListener('click',open);
+  function open(category='components'){type=category;mode='browse';setQuery();draw(true);modal.showModal();}
+  document.getElementById('anvil-open').addEventListener('click',()=>open());
   input.addEventListener('input',e=>{query=e.target.value;searchIndex=0;draw();});
   input.addEventListener('keydown',e=>{
     if(e.key==='Enter'&&matches[searchIndex]){e.preventDefault();addOffer(matches[searchIndex].item.id);}

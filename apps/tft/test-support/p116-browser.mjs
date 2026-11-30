@@ -87,7 +87,7 @@ export async function checkChampionOptionalPlay(page) {
   assert.notEqual(await nextBuild(),bannerBefore);
   assert.notEqual(await carouselTarget(),carouselBefore);
   assert.equal(await carouselTarget(),'For '+await nextBuild());
-  assert.equal(await page.locator('#augment-priority').textContent(),'3-2: Combat › Item › Econ');
+  assert.equal(await page.locator('#augment-round-priority').textContent(),'3-2: Combat › Item › Econ');
   await checkAnvil(page);
 
   await page.getByRole('button',{name:'Augment choices',exact:true}).click();
@@ -95,8 +95,8 @@ export async function checkChampionOptionalPlay(page) {
   await augment.locator('[data-augment-round="1"]').click();
   await augment.getByRole('searchbox').fill('Jeweled Lotus I');
   await augment.locator('#augment-search-results').getByText('Jeweled Lotus I',{exact:true}).click();
-  await augment.getByText('Why and effect',{exact:true}).click();
-  await augment.getByText(/Academy recommends this augment for Riftbeast Reroll/).waitFor();
+  const reason = augment.locator('.augment-phrase');
+  assert.match(await reason.textContent(),/^Fits (several comps|.*Riftbeast Reroll)/);
   await augment.getByRole('button',{name:'Close augment chooser',exact:true}).click();
 
   await page.locator('#explore-mode').click();

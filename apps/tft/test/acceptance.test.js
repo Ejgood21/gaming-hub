@@ -13,6 +13,7 @@ const secondaryTiers = require('../data/academy-secondary-tiers-18.7.json');
 const liveFixture = require('../test-support/live-fixture');
 const {apFast9, mamawood, covenElise, solarEclipse, currentUnits, darkRitual} = require('../test-support/p16-comps');
 const liveFit = require('../test-support/p19-live-fit');
+const rankReplay = require('../test-support/p113-live-rank.json');
 
 const model = () => createModel({academy, meta, core});
 const guide = title => academy.guides.find(g => g.title === title);
@@ -205,6 +206,24 @@ test('A9: component anvil preserves priority and records the receipt as other', 
   DecisionPlanner.receiveAnvil(input, offers[0]);
   assert.deepEqual(input.lootHistory.loose.BFSword, ['other']);
   assert.equal(input.lootHistory.counts.BFSword, undefined);
+});
+
+test('an anvil item follows the Academy alternate when MetaTFT has no compatible data', () => {
+  const {Academy, CompFinder, DecisionPlanner} = createModel({academy:{...academy,...rankReplay},meta,core});
+  const yi = rankReplay.guides.find(guide=>guide.title==='Yi Rengar');
+  const artifact = Academy.itemMap.get('DA_Artifact_NavoriFlickerblade');
+  const input = plan({owned:{BFSword:1}});
+  CompFinder.choose(input,yi.id);
+  const row = DecisionPlanner.anvil(input,'ornns').find(offer=>offer.item.id===artifact);
+  assert.equal(row.reason,'Academy alternate');
+  assert.equal(row.champion,'Master Yi');
+  DecisionPlanner.receiveAnvil(input,row);
+  assert.deepEqual(input.queue.filter(item=>item.champion==='Master Yi').map(item=>[item.item,item.done]),[
+    [Academy.itemMap.get('DA_Artifact_WitsEnd'),false],
+    [artifact,true],
+    [Academy.itemMap.get('DA_Artifact_RapidFireCannon'),false]
+  ]);
+  assert.deepEqual(input.owned,{BFSword:1});
 });
 
 test('an active comp exposes a current alternative with positive fit and preserves inventory on switch', () => {
@@ -534,13 +553,13 @@ test('Lucky Gloves and Flowing Tears get the same contextual verdict for needed 
     assert.ok(!choice.rerolls.some(r=>r.slot===row.slot));
   }
   assert.deepEqual(choice.rerolls.map(r=>r.slot),[2]);
-  assert.match(choice.rerolls[0].reason,/No Academy match.*Upward Mobility/);
+  assert.equal(choice.rerolls[0].reason,'Same-rarity option · Upward Mobility');
   const backed = AugmentAdvisor.compare(input,{round:0,ids:['DA_LuckyGloves','DA_FlowingTears','DA_UpwardMobility'],seen:[]});
   assert.equal(backed.action,'take');
   assert.equal(backed.best.augment.name,'Upward Mobility');
-  assert.match(backed.best.reasons[0].text,/Academy recommends this augment for AP Fast 9/);
+  assert.equal(backed.best.reasons[0].text,'Fits AP Fast 9');
   const unannotated = AugmentAdvisor.compare(plan({activeComp:{guide:apFast9}}),{round:0,ids:['DA_FlowingTears','',''],seen:[]});
-  assert.match(unannotated.academyNotice,/Academy lists no recommended augment for this comp/);
+  assert.equal(unannotated.rows[0].phrase,'Can help AP Fast 9');
   assert.equal(unannotated.rows[0].contextual,true);
   assert.notEqual(unannotated.action,'take');
 });

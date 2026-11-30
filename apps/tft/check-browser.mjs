@@ -6,6 +6,7 @@ import {checkChampionOptionalPlay} from './test-support/p116-browser.mjs';
 import {checkComponentPriorities} from './test-support/p117-browser.mjs';
 import {checkStyleAndText} from './test-support/p118-browser.mjs';
 import {checkCompactEntries} from './test-support/p119-browser.mjs';
+import {checkAugmentReasonsAndAnvils} from './test-support/p120-browser.mjs';
 
 const require = createRequire(import.meta.url);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -18,7 +19,10 @@ const origin = 'https://carousel.test';
 let fixture = liveFixture({omitAcademyPatch:true,allowOtherUnits:true,guides:academy.guides.map(guide =>
   guide.title === 'Aphelios Elderwood' ? {...guide,tier:'X'} : guide
 )});
-const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+const browser = await chromium.launch({
+  executablePath:process.env.CHROMIUM_PATH,
+  proxy:process.env.TFT_BROWSER_PROXY?{server:process.env.TFT_BROWSER_PROXY}:undefined
+});
 const errors = [];
 const html = await readFile(new URL('carousel-companion.html',import.meta.url),'utf8');
 
@@ -33,10 +37,17 @@ async function newPage(width, ignoreHTTPSErrors = false) {
     const path = new URL(route.request().url()).pathname;
     return path==='/'?route.fulfill({contentType:'text/html',body:html}):route.fulfill({status:204});
   });
+  if (process.env.TFT_BROWSER_STUB_REMOTE_IMAGES==='1') await stubRemoteImages(page);
   return page;
 }
 
-async function routeFixture(page, respond) {
+function stubRemoteImages(page) {
+  return page.route(/^https:\/\/(?:assets\.tftacademy\.com|raw\.communitydragon\.org)\//,route=>route.fulfill({
+    contentType:'image/gif',body:Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','base64')
+  }));
+}
+
+async function routeFixture(page, respond, {withYiFlickerblade=false}={}) {
   await page.route(/^https:\/\/(?:tftacademy\.com|api-hc\.metatft\.com)\//,async route=>{
     const url = new URL(route.request().url());
     if(url.pathname.endsWith('/unit_items')){
@@ -44,14 +55,24 @@ async function routeFixture(page, respond) {
       return;
     }
     const response = await respond(url);
+    const json = response.type==='opaque'?null:await response.json();
+    if (withYiFlickerblade&&url.searchParams.get('unit')==='DA_18_MasterYi_AD') {
+      if (url.pathname.endsWith('/unit_detail_overall')) {
+        json.levels = [{lvl_items:[2,3],places:[1200,1200,1200,1200,1200,1200,1200,1200]}];
+      } else if (url.pathname.endsWith('/unit_detail_items')) {
+        // Placement counts captured from the live Patch 18.7 three-item response.
+        json.builds.push({
+          buildNames:'DA_Artifact_NavoriFlickerblade|DA_EdgeOfNight|DA_GuinsoosRageblade',
+          places:[213,286,223,188,158,141,118,74]
+        });
+      }
+    }
     await route.fulfill({
       headers:{'Access-Control-Allow-Origin':'*'},
-      ...(response.type==='opaque'?{status:204}:{json:await response.json()})
+      ...(response.type==='opaque'?{status:204}:{json})
     });
   });
-  await page.route(/^https:\/\/(?:assets\.tftacademy\.com|raw\.communitydragon\.org)\//,route=>route.fulfill({
-    contentType:'image/gif',body:Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','base64')
-  }));
+  await stubRemoteImages(page);
 }
 
 async function replayFixtures() {
@@ -204,7 +225,7 @@ async function replayFixtures() {
   const holders = name => card(name).locator('.item-owner').allTextContents();
   const hero = page.locator('#next-build');
   assert.equal(await page.locator('.opener-banner').count(),0);
-  assert.equal(await page.locator('#augment-priority').innerText(),'2-1: Econ › Item › Combat');
+  assert.equal(await page.locator('#augment-round-priority').innerText(),'2-1: Econ › Item › Combat');
   const lockedFit = async () => Number(await page.locator('#comp-fit').getAttribute('data-fit-score'));
   const carouselPriorities = () => page.locator('#shopping .need').allTextContents();
   const markCrownguard = async (message, received) => {
@@ -402,7 +423,7 @@ async function replayAugmentFixtures() {
   });
   for (const width of [390,1440]) {
     const page = await newPage(width);
-    await routeFixture(page,fixture);
+    await routeFixture(page,fixture,{withYiFlickerblade:true});
     await page.goto(origin);
     await checkStyleAndText(page,width);
     await checkCompactEntries(page,width);
@@ -416,8 +437,9 @@ async function replayAugmentFixtures() {
     await checkAugmentReferencesAndCarousel(page);
     await checkChampionOptionalPlay(page);
     await checkComponentPriorities(page);
+    await checkAugmentReasonsAndAnvils(page,width);
     assert.deepEqual(errors,[]);
-    console.log(`${width} × 844 · 18.7 fixture · 2-1 offers, rerolls, comp flip, item grants, Yi Rengar #8/#8/#19, Mark made, augment references, menu, Carousel agreement, champion stats, champion-optional play, paste, anvil, P1.17 component priorities, P1.18 style and copy, and P1.19 compact entries passed · zero console errors`);
+    console.log(`${width} × 844 · 18.7 fixture · 2-1 offers, rerolls, comp flip, item grants, Yi Rengar #8/#8/#19, Mark made, augment references, menu, Carousel agreement, champion stats, champion-optional play, paste, anvil, P1.17 component priorities, P1.18 style and copy, P1.19 compact entries, and P1.20 augment reasons and anvils passed · zero console errors`);
     await page.close();
   }
 }
@@ -444,6 +466,8 @@ async function replayLive() {
     await checkAugmentReferencesAndCarousel(page);
     await checkChampionOptionalPlay(page);
     await checkComponentPriorities(page);
+    const flickerblade = await checkAugmentReasonsAndAnvils(page,width);
+    console.log(`${width} × 844 · P1.20 passed · Live Master Yi Flickerblades combination ${JSON.stringify(flickerblade)}`);
     console.log(`${width} × 844 · Yi Rengar without Brawler · ${JSON.stringify({alune,karma})}`);
     for (const path of ['/api/tierlist/comps','/api/assets/augments',
       '/tft-stat-api/unit_detail_overall','/tft-stat-api/unit_detail_items','/tft-explorer-api/unit_items']) {

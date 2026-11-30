@@ -43,13 +43,14 @@ function renderedOffers({plan, Academy, AugmentAdvisor, CompFinder}) {
   const source = readFileSync(join(__dirname,'../src/ui/augment.js'),'utf8');
   runInNewContext(`${source}\nAugmentUI.refresh();`, {
     document,state:plan,Academy,AugmentAdvisor,CompFinder,render(){},augmentIcon:()=>'',
+    IconUI:{championLabel:name=>`<span>${name}</span>`},
     esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
   });
   const banner = get('augment-verdict').textContent;
   const offers = get('augment-offers').innerHTML;
   assert.doesNotMatch(offers, /augment-fit-label|augment-rarity|<details[^>]*\bopen\b/);
-  const cards = [...offers.matchAll(/data-verdict="(\w+)"[^>]*>\s*<div class="augment-offer-heading">.*?<strong class="augment-verdict-line">([^<]+)<\/strong><\/div>\s*<p class="augment-phrase">([^<]+)<\/p>/g)]
-    .map(([,verdict,line,phrase])=>[verdict,line,phrase]);
+  const cards = [...offers.matchAll(/data-verdict="(\w+)"[^>]*>\s*<div class="augment-offer-heading">.*?<strong class="augment-verdict-line">([^<]+)<\/strong><\/div>\s*<p class="augment-phrase">(.*?)<\/p>/g)]
+    .map(([,verdict,line,phrase])=>[verdict,line,phrase.replace(/<[^>]+>/g,'')]);
   return {banner,cards};
 }
 
@@ -66,9 +67,9 @@ test('the reported 2-1 offers show named verdicts on the cards and a named pick 
   assert.deepEqual(renderedOffers({plan,...model}), {
     banner:'Take Buried Treasures III',
     cards:[
-      ['take','Take Buried Treasures III','Fits your comp'],
+      ['take','Take Buried Treasures III','Fits several comps'],
       ['avoid','Do not take Jeweled Lotus I','Wrong round — Academy lists it for 3-2 and 4-2'],
-      ['decent',"Decent: Pandora's Items",'Decent for your comp']
+      ['decent',"Decent: Pandora's Items",'Can help Yi Rengar']
     ]
   });
 });
@@ -78,8 +79,8 @@ test('a same-rarity Academy alternative produces a named blue reroll card', () =
     banner:'Reroll Deadlier Caps if available',
     cards:[
       ['reroll','Reroll: Deadlier Caps','Reroll this one'],
-      ['decent','Decent: Flowing Tears','Decent for your comp'],
-      ['avoid','Do not take Kingslayer',"Doesn't fit your comp"]
+      ['decent','Decent: Flowing Tears','Can help AP Fast 9'],
+      ['avoid','Do not take Kingslayer','No clear fit']
     ]
   });
 });
@@ -89,7 +90,7 @@ test('augment verdicts distinguish the pick, decent fit, eligible rerolls and un
   const before = AugmentAdvisor.compare(plan);
   assert.deepEqual(verdicts(before), ['reroll','decent','avoid']);
   assert.equal(before.message, 'Reroll Deadlier Caps if available');
-  assert.match(before.rerolls[0].reason, /Same-rarity Academy match.*Upward Mobility/);
+  assert.equal(before.rerolls[0].reason,'Same-rarity option · Upward Mobility');
 
   plan.augmentOffers.ids[0] = mobility;
   const after = AugmentAdvisor.compare(plan);
@@ -153,6 +154,22 @@ test('named grants recognize artifact and multi-item grants while skipping manua
     'Gain a Tear of the Goddess.',
     'Champions holding Gargoyle Stoneplate gain Armor.'
   ]) assert.deepEqual(AugmentAdvisor.itemGrants({description}),[]);
+});
+
+test('anvil grants select the first known category and leave conditional rewards to the player', () => {
+  const {AugmentAdvisor, CompFinder} = setup(['','','']);
+  assert.equal(AugmentAdvisor.anvilType(CompFinder.augment('DA_PortableForge')),'ornns');
+  assert.equal(AugmentAdvisor.anvilType(CompFinder.augment('DA_CaretakersFavor')),'components');
+  const descriptions = [
+    ['Gain an Artifact Anvil. After you open it, gain a Component Anvil.','ornns'],
+    ['After 8 player combats, gain an Artifact anvil.','ornns'],
+    ['Gain a random Emblem and a completed item anvil.','craftables'],
+    ['Choose 1 of 5 Radiant Items. Gain a Magnetic Remover.','radiants'],
+    ['Gain an emblem anvil.','emblems'],
+    ['Flip a coin. If tails, gain 2 completed item anvils.',''],
+    ['Gain a random Emblem.','']
+  ];
+  for(const [description,type] of descriptions) assert.equal(AugmentAdvisor.anvilType({description}),type);
 });
 
 test('reroll clears only its slot, persists across reload and records the replacement', () => {
