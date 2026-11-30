@@ -64,11 +64,12 @@ export async function checkStyleAndText(page,width) {
   await chooseComp.click();
   await page.getByRole('heading',{name:'AP Fast 9',exact:true}).waitFor();
 
-  const banner = page.getByRole('button',{name:/^Augment choices, 3-2:/});
+  const banner = page.getByRole('button',{name:'Augment choices',exact:true});
   const augment = page.getByRole('dialog',{name:'Choose your augment',exact:true});
   const closeAugment = augment.getByRole('button',{name:'Close augment chooser',exact:true});
   await page.evaluate(()=>scrollTo(0,0));
   assert.equal(await banner.getAttribute('aria-controls'),'augment-dialog');
+  assert.match(await banner.locator('small').textContent(),/^3-2:/);
   assert.ok(await banner.evaluate(el=>el.tagName==='BUTTON' && el.getBoundingClientRect().bottom<innerHeight));
   for (const activate of [()=>banner.click(),()=>banner.press('Enter'),()=>banner.press('Space')]) {
     await activate();

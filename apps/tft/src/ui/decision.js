@@ -4,8 +4,8 @@ const DecisionUI = (()=>{
   const dialog=(id,title)=>{const el=document.createElement('dialog');el.id=id;el.setAttribute('aria-labelledby',id+'-title');el.innerHTML=`<div class="modal-heading"><h2 id="${id}-title">${title}</h2><button data-close="${id}" aria-label="Close">×</button></div>`;document.body.append(el);return el;};
   const pivot=dialog('champion-pivot','Pivot champion');
   pivot.innerHTML+='<p class="decision-note">Choose the new item. Completed items stay; remaining targets adjust together.</p><input id="champion-pivot-search" class="search" type="search" placeholder="Find your pivot item…" aria-label="Find a pivot item"><div id="champion-pivot-results" class="decision-list"></div>';
-  const controls=document.createElement('div');controls.className='decision-controls';controls.innerHTML='<button id="anvil-open">Anvil choices</button>';
-  document.querySelector('.bench .panelhead').after(controls);
+  const controls=document.createElement('div');controls.className='decision-controls';controls.innerHTML='<button id="anvil-open" type="button" aria-haspopup="dialog" aria-controls="anvil-dialog">Anvil choices</button>';
+  document.querySelector('.climb-layout').before(controls);
   const suggestion=document.createElement('div');suggestion.id='bench-plan';suggestion.className='bench-plan';document.getElementById('craft-strip').before(suggestion);
   const intent=document.createElement('div');intent.id='reference-intents';intent.className='reference-owned';document.getElementById('reference-owned').after(intent);
   function signature(){

@@ -84,8 +84,8 @@ export async function checkCompactEntries(page,width) {
 
   await assertNoOpenerGuide(page);
   const banner = page.locator('#augment-priority');
-  assert.equal(await banner.innerText(),'3-2: Item › Combat › Econ');
-  assert.equal(await carouselFollows('#augment-priority'),1);
+  assert.equal(await banner.locator('small').innerText(),'3-2: Item › Combat › Econ');
+  assert.equal(await carouselFollows('#next-build'),1);
   const chooser = page.getByRole('dialog',{name:'Choose your augment',exact:true});
   for (const activate of [()=>banner.click(),()=>banner.press('Enter'),()=>banner.press('Space')]) {
     await activate();

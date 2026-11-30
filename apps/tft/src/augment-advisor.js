@@ -9,20 +9,15 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
   ];
   const {augmentFit} = CompFinder;
   const verdictPrefixes = {take:'Take ', decent:'Decent: ', reroll:'Reroll: ', avoid:'Do not take '};
-  const verdictPhrases = {
-    take:'Fits your comp',
-    decent:'Decent for your comp',
-    reroll:'Reroll this one',
-    avoid:"Doesn't fit your comp"
+  const anvilTypes = {
+    component:'components', artifact:'ornns', item:'craftables', 'completed item':'craftables',
+    radiant:'radiants', 'radiant item':'radiants', emblem:'emblems'
   };
   const completedTypes = new Set(['craftables','radiants','ornns','emblems']);
 
-  function otherComp(augment, options, target) {
+  function endorsingComps(augment, options) {
     const ids=options.find(option=>option.ids.includes(augment.apiName))?.ids||[augment.apiName];
-    const endorsers=Academy.snapshot.guides.filter(guide=>ids.some(id=>augmentFit.recommendation(guide,id)));
-    const titles=[...new Set(endorsers.map(guide=>guide.title).filter(Boolean))];
-    if(titles.length!==1||endorsers.some(guide=>(target?.id&&target.id===guide.id)||target?.title===guide.title))return '';
-    return titles[0];
+    return Academy.snapshot.guides.filter(guide=>ids.some(id=>augmentFit.recommendation(guide,id)));
   }
 
   function pluralItemName(name) {
@@ -112,9 +107,10 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
       const endorses=g=>augmentFit.recommendation(g,id);
       const route=guide?null:routes.find(row=>endorses(row.guide))||
         ranked.find(row=>row.missingAugment===id&&!row.missingEmblems.length&&endorses(row.guide));
-      const match=augmentFit.score(augment,route?.guide||fitGuide,fit);
+      const matchedGuide=route?.guide||fitGuide;
+      const match=augmentFit.score(augment,matchedGuide,fit);
       const reasons=[{text:match.academy ?
-        `${match.text} for ${route?.guide.title||fitGuide.title}` :
+        `Fits ${matchedGuide.title}` :
         match.points?`Rules-based fit · ${match.text}${match.detail?' · '+match.detail:''}`:match.text}];
       let score=match.points;
       if(/cannot choose your carousel/i.test(text)&&Object.values(needs).some(n=>n.count>0)){
@@ -124,17 +120,20 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
       if(/omnivamp/i.test(text)&&/omnivamp/i.test(prior)){
         score-=1;reasons.push({text:'Already have an Omnivamp augment'});
       }
-      return {augment,score,academy:match.academy,contextual:!match.academy&&match.points>0,reasons};
+      return {augment,score,academy:match.academy,contextual:!match.academy&&match.points>0,matchedGuide,reasons};
     },
     compare(plan,offers=this.ensure(plan)){
       const ctx=this.context(plan),round=offers.round;
       const options=CompFinder.augmentOptions(stages[round]);
       const selected=ctx.guide||plan.activeComp?.guide||plan.activeComp;
+      const target=selected||ctx.fitGuide;
       const rows=offers.ids.flatMap((id,slot)=>{
         const augment=CompFinder.augment(id);
         if(!augment)return [];
-        const onlyComp=otherComp(augment,options,selected||ctx.fitGuide);
-        return [{...this.evaluate(augment,ctx,round),slot,onlyComp,otherSelectedComp:!!(selected&&onlyComp)}];
+        const endorsers=endorsingComps(augment,options);
+        const comps=[...new Map(endorsers.filter(guide=>guide.title).map(guide=>[guide.title,guide])).values()];
+        const onlyOtherComp=comps.length===1&&!endorsers.some(guide=>(target?.id&&target.id===guide.id)||target?.title===guide.title);
+        return [{...this.evaluate(augment,ctx,round),slot,comps,onlyOtherComp,otherSelectedComp:!!(selected&&onlyOtherComp)}];
       });
       const valid=rows.filter(r=>!r.invalid&&!r.offRound).sort((a,b)=>
         Number(!!b.academy)-Number(!!a.academy)||b.score-a.score||a.slot-b.slot);
@@ -149,7 +148,7 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
             .map(a=>this.evaluate(a,ctx,round)).filter(r=>r.academy);
           for(const row of valid.filter(r=>!r.contextual&&!r.otherSelectedComp)){
             const example=alternatives.find(r=>r.augment.tier===row.augment.tier);
-            if(example)rerolls.push({slot:row.slot,reason:`No Academy match or item, economy or combat fit. Same-rarity Academy match in the catalog: ${example.augment.name}.`});
+            if(example)rerolls.push({slot:row.slot,reason:`Same-rarity option · ${example.augment.name}`});
           }
         }
         if(rerolls.length){
@@ -176,12 +175,30 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
         row.verdictLine=verdictPrefixes[row.verdict]+row.augment.name;
         row.phrase=row.offRound?`Wrong round — Academy lists it for ${row.augment.stages.join(' and ')}`:
           row.invalid?'Already taken':
-          row.onlyComp?`Only fits ${row.onlyComp}`:verdictPhrases[row.verdict];
+          row.verdict==='reroll'?'Reroll this one':'No clear fit';
+        if(row.invalid||row.offRound)continue;
+        const comps=row.comps.length?row.comps:
+          (row.academy||row.contextual)&&row.matchedGuide?.title?[row.matchedGuide]:[];
+        if(!comps.length)continue;
+        row.fitPrefix=row.onlyOtherComp?'Only fits':row.comps.length||row.academy?'Fits':'Can help';
+        row.fitComps=comps.length<=2?comps:[];
+        row.phrase=row.fitPrefix+' '+(row.fitComps.map(comp=>comp.title).join(' · ')||'several comps');
+        if(row.comps.length||row.academy)row.reasons[0]={text:row.phrase};
       }
       if(action==='take'||action==='lean')message=best.verdictLine;
-      const academyNotice=ctx.fitGuide&&!augmentFit.hasRecommendations(ctx.fitGuide) ?
-        `Academy lists no recommended augment for this comp (${ctx.fitGuide.title}). Fit uses item, economy and combat rules.` : '';
-      return {rows,best,action,message,rerolls,round,academyNotice};
+      return {rows,best,action,message,rerolls,round};
+    },
+    anvilType(augment){
+      for(const sentence of (augment?.description||'').split(/[.!?\n]+/)){
+        const text=sentence.trim();
+        if(/^(?:after [^,]+, )?(?:immediately )?gain\b/i.test(text)){
+          const grant=text.match(/\b(?:an?|\d+) (component|artifact|completed item|radiant item|radiant|emblem|item) anvils?(?: now)?(?=$|,| and\b| when you reach\b)/i);
+          if(grant&&!/\bor\b/i.test(text))return anvilTypes[grant[1].toLowerCase()];
+        }
+        const choice=text.match(/^choose (?:1|one) of \d+ (components|artifacts|completed items|radiant items|emblems)$/i);
+        if(choice)return anvilTypes[choice[1].toLowerCase().slice(0,-1)];
+      }
+      return '';
     },
     itemGrants(augment){
       const catalog=Academy.snapshot.items.filter(item=>completedTypes.has(item.type)&&Academy.itemMap.has(item.apiName));

@@ -176,7 +176,7 @@ export async function checkKarmaBoardAndOffers(page) {
   }
   const cards = dialog.locator('.augment-offer');
   assert.deepEqual(await cards.locator('.augment-phrase').allTextContents(),[
-    'Fits your comp','Wrong round — Academy lists it for 3-2 and 4-2','Decent for your comp'
+    'Fits several comps','Wrong round — Academy lists it for 3-2 and 4-2','Can help Yi Rengar'
   ]);
   assert.equal(await cards.locator('details[open], .augment-fit-label, .augment-rarity').count(),0);
   assert.equal(await dialog.getByText('How this is compared',{exact:true}).count(),0);
@@ -285,7 +285,6 @@ export async function checkAugmentRerolls(page) {
   await enterThree('Deadlier Caps');
   await expectVerdicts(['reroll','decent','avoid']);
   await namedVerdict(offer(0),'reroll','Reroll: Deadlier Caps');
-  assert.equal(await offer(0).locator('.augment-phrase').textContent(),'Reroll this one');
   assert.deepEqual(await offer(0).evaluate(card=>{
     const reroll=card.querySelector('[data-offer-replace]').getBoundingClientRect();
     const take=card.querySelector('[data-augment-take]').getBoundingClientRect();
@@ -293,7 +292,7 @@ export async function checkAugmentRerolls(page) {
   }),[true,true,true,true]);
   assert.equal(await summary.textContent(),'Reroll Deadlier Caps if available');
   await offer(0).getByText('Why and effect',{exact:true}).click();
-  await offer(0).getByText(/Same-rarity Academy match.*Upward Mobility/).waitFor();
+  await offer(0).getByText('Same-rarity option · Upward Mobility',{exact:true}).waitFor();
   await startReplacement('DA_DeadlierCaps','Deadlier Caps');
   await enter('Upward Mobility');
   await expectVerdicts(['take','decent','avoid']);

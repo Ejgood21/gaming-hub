@@ -234,11 +234,35 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
         return {item,...best};
       }).sort((a,b)=>b.score-a.score||a.item.name.localeCompare(b.item.name));
     },
+    academyAnvilBuilds(row){
+      const {champion,guide,item,reason}=row;
+      if(reason!=='Academy target'&&reason!=='Academy alternate')return [];
+      const apiName=MetaBuilds.champion(champion)?.apiName;
+      const units=reason==='Academy target'?guide.finalComp:guide.altBuilds||[];
+      return units.filter(unit=>unit.apiName===apiName).flatMap(unit=>{
+        const items=unit.items.map(api=>Academy.itemMap.get(api));
+        const slot=items.findIndex(id=>Academy.itemMatches(id,item.id));
+        if(slot<0||items.some(id=>!byId[id]))return [];
+        items[slot]=item.id;
+        return [{items,champion,source:'academy'}];
+      });
+    },
     receiveAnvil(plan,row){
       if(row.component&&componentOrder.slice(0,8).includes(row.item.id)){LootTracker.gain(plan,row.item.id,'other');return;}
       const id=row.item.id,name=row.champion||'';
-      // Endorsements are suggestions for holders, not fabricated equipment.
-      // Reuse an exact target when possible; otherwise leave the receipt unassigned.
+      const guide=Academy.currentGuide(plan);
+      if(guide&&guide.id===row.guide?.id&&name&&Academy.canEquip(plan,name,id)){
+        const equipped=this.equipped(plan,name);
+        for(const build of row.build?[row.build]:this.academyAnvilBuilds(row)){
+          const remaining=this.subtract(build.items,equipped);
+          if(!remaining?.includes(id)||build.items.reduce((n,item)=>n+CompFinder.slotCost(item),0)>3)continue;
+          this.applyBuild(plan,{...build,remaining});
+          OfflineTracker.receive(plan,this.pending(plan,name).find(q=>q.item===id));
+          if(plan.pivotIntents)delete plan.pivotIntents[Academy.normalizeName(name)];
+          return;
+        }
+      }
+      // A holder suggestion can lack a compatible combination.
       const target=plan.queue.find(q=>!q.done&&q.item===id&&(!name||this.same(q.champion,name))&&Academy.canEquip(plan,q.champion,id));
       if(target)OfflineTracker.receive(plan,target);
       else plan.queue.push({uid:crypto.randomUUID(),item:id,done:true,received:true,used:{},usedSources:{},champion:''});
