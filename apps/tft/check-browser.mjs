@@ -469,7 +469,7 @@ async function replayLive() {
     const set = Math.max(...publicGuides.map(g=>Number(g.set)));
     const guides = publicGuides.filter(g=>Number(g.set)===set);
     const builds = (await Promise.all(metaItems.map(response=>response.json())))
-      .find(data=>data.tft_set==='TFTSet'+set)?.build_games;
+      .find(data=>data.tft_set==='TFTSet'+set && data.build_games?.length)?.build_games;
     assert.ok(builds?.length,'Missing live MetaTFT builds for Set '+set);
     const patch = builds[0].patch+(builds[0].b_patch_version||'');
     assert.equal(livePatch[1],patch);
@@ -483,7 +483,9 @@ async function replayLive() {
       guide.title,'https://tftacademy.com/tierlist/comps/'+encodeURIComponent(guide.compSlug||''),guide.tier
     ]).sort());
 
-    const {champions} = await academyResponses.get(`/api/assets/champions?set=${set}`).json();
+    const championResponse = academyResponses.get(`/api/assets/champions?set=${set}`);
+    assert.ok(championResponse,'Missing live Academy champions for Set '+set);
+    const {champions} = await championResponse.json();
     const hexByUnit = new Map(champions.filter(unit=>unit.hexIndex && unit.traits?.length &&
       unit.apiName!=='TFT16_AnnieTibbers').map(unit=>[unit.apiName,unit.hexIndex.toUpperCase().padStart(3,'0').slice(0,3)]));
     const guide = guides.find(g=>g.tier!=='X' && g.finalComp.some(unit=>unit.items?.length) &&
