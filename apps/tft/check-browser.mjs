@@ -446,38 +446,70 @@ async function replayAugmentFixtures() {
 
 async function replayLive() {
   for (const width of [390,1440]) {
-    const previousErrors = errors.length;
     const page = await newPage(width,process.env.TFT_BROWSER_IGNORE_HTTPS_ERRORS==='1');
-    const sourcePaths = new Set();
+    const academyResponses = new Map();
+    const metaItems = [];
     page.on('response',response=>{
       if (!response.ok()) return;
-      const {hostname,pathname} = new URL(response.url());
-      if (hostname==='tftacademy.com'||hostname==='api-hc.metatft.com') sourcePaths.add(pathname);
+      const {hostname,pathname,search} = new URL(response.url());
+      if (hostname==='tftacademy.com') academyResponses.set(pathname+search,response);
+      if (hostname==='api-hc.metatft.com' && pathname.endsWith('/unit_detail_items')) metaItems.push(response);
     });
     await page.goto(origin);
-    await checkStyleAndText(page,width);
-    await checkCompactEntries(page,width);
-    const alune = await checkEmblemAiming(page);
-    await checkChampionStats(page);
-    await checkMarkMade(page);
-    await checkAugmentRerolls(page);
-    const karma = await checkKarmaBoardAndOffers(page);
-    await checkCompFlipAndGrants(page);
-    await checkAugmentReferencesAndCarousel(page);
-    await checkChampionOptionalPlay(page);
-    await checkComponentPriorities(page);
-    const flickerblade = await checkAugmentReasonsAndAnvils(page,width);
-    console.log(`${width} × 844 · P1.20 passed · Live Master Yi Flickerblades combination ${JSON.stringify(flickerblade)}`);
-    console.log(`${width} × 844 · Yi Rengar without Brawler · ${JSON.stringify({alune,karma})}`);
-    for (const path of ['/api/tierlist/comps','/api/assets/augments',
-      '/tft-stat-api/unit_detail_overall','/tft-stat-api/unit_detail_items','/tft-explorer-api/unit_items']) {
-      assert.ok(sourcePaths.has(path),`Missing successful live response for ${path}`);
-    }
-    assert.deepEqual([alune.rank,karma.tearOnly.rank,karma.beforeAim.rank,karma.afterAim.rank],[8,8,19,19]);
-    console.log(`${width} × 844 · Live Set 18 Patch 18.7 · 2-1 offers, rerolls, comp flip, item grants, emblem Aim, portraits, Mark made, augment references, menu, Carousel agreement, champion stats, champion-optional play, paste, anvil, P1.17 component priorities, P1.18 style and copy, and P1.19 compact entries passed · ${errors.length-previousErrors} console errors`);
+    const status = page.locator('#academy-status');
+    const warning = page.locator('#live-data-warning');
+    await status.getByText(/^(Live|Saved) · Patch /).waitFor({timeout:25000});
+    const livePatch = /^Live · Patch (\S+)/.exec(await status.innerText());
+    assert.ok(livePatch,await warning.getAttribute('title'));
+    assert.equal(await warning.isVisible(),false);
+
+    const guideResponse = academyResponses.get('/api/tierlist/comps');
+    assert.ok(guideResponse,'Missing live Academy comp list');
+    const publicGuides = (await guideResponse.json()).guides.filter(g=>g.isPublic && Array.isArray(g.finalComp));
+    const set = Math.max(...publicGuides.map(g=>Number(g.set)));
+    const guides = publicGuides.filter(g=>Number(g.set)===set);
+    const builds = (await Promise.all(metaItems.map(response=>response.json())))
+      .find(data=>data.tft_set==='TFTSet'+set)?.build_games;
+    assert.ok(builds?.length,'Missing live MetaTFT builds for Set '+set);
+    const patch = builds[0].patch+(builds[0].b_patch_version||'');
+    assert.equal(livePatch[1],patch);
+    assert.equal(await page.locator('.academy-reference > summary').innerText(),
+      `Live Academy tier list · Set ${set} · Patch ${patch}`);
+    const listed = await page.locator('#academy-source-guides li').evaluateAll(rows=>rows.map(row=>[
+      row.querySelector('a').textContent,row.querySelector('a').getAttribute('href'),
+      row.querySelector('.academy-tier').textContent
+    ]));
+    assert.deepEqual(listed.sort(),guides.map(guide=>[
+      guide.title,'https://tftacademy.com/tierlist/comps/'+encodeURIComponent(guide.compSlug||''),guide.tier
+    ]).sort());
+
+    const {champions} = await academyResponses.get(`/api/assets/champions?set=${set}`).json();
+    const hexByUnit = new Map(champions.filter(unit=>unit.hexIndex && unit.traits?.length &&
+      unit.apiName!=='TFT16_AnnieTibbers').map(unit=>[unit.apiName,unit.hexIndex.toUpperCase().padStart(3,'0').slice(0,3)]));
+    const guide = guides.find(g=>g.tier!=='X' && g.finalComp.some(unit=>unit.items?.length) &&
+      g.finalComp.filter(unit=>hexByUnit.has(unit.apiName)).length>=2);
+    assert.ok(guide,'Missing a live Academy guide with a team code and items');
+    const hex = guide.finalComp.map(unit=>hexByUnit.get(unit.apiName)).filter(Boolean).slice(0,10);
+    const teamCode = '02'+[...hex,...Array(10-hex.length).fill('000')].join('')+'TFTSet'+set;
+    await page.getByRole('button',{name:'Paste a comp',exact:true}).click();
+    const dialog = page.getByRole('dialog',{name:'Import a game',exact:true});
+    await dialog.getByLabel('TFT Academy team code').fill(teamCode);
+    await dialog.getByRole('button',{name:'Import',exact:true}).click();
+    await page.waitForFunction(()=>{
+      const feedback = document.getElementById('comp-feedback').textContent;
+      return feedback && !feedback.startsWith('Checking');
+    },null,{timeout:25000});
+    assert.match(await page.locator('#comp-feedback').innerText(),/^[1-9]\d* targets/);
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(await page.locator('#app-title').innerText(),guide.title);
+    const plan = await page.evaluate(()=>JSON.parse(localStorage.getItem('carousel-tracker-v1')));
+    assert.equal(plan.activeComp.code,teamCode);
+    assert.equal(plan.activeComp.patch,patch);
+    assert.ok(plan.queue.length>0);
     await page.close();
+    assert.deepEqual(errors,[]);
+    console.log(`${width} × 844 · Live Set ${set} Patch ${patch} · ${guides.length} Academy comps matched · ${guide.title} imported · zero console errors`);
   }
-  assert.deepEqual(errors,[]);
 }
 
 try {
