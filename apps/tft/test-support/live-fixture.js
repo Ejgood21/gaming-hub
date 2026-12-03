@@ -6,7 +6,7 @@ const academy = require('../data/academy-18.3b.json');
 const liveFixtureUpdated = Date.parse('2026-10-01T12:00:00Z');
 function liveFixture({academyPatch = '18.3b', metaPatch = '18.3b', metaSet = 18, omitAcademyPatch = false,
                       staleGuideDates = false, fail = false, timeout = false, guides = academy.guides,
-                      assets = academy, allowOtherUnits = false} = {}) {
+                      assets = academy, allowOtherUnits = false, extraNewestDayPatch} = {}) {
   const updated = staleGuideDates ? '2026-09-26T12:00:00Z' : academy.sourceUpdated;
   const liveGuides = guides.map(g=>({...g,isPublic:true,updated}));
   const fetchJSON = async url => {
@@ -31,6 +31,7 @@ function liveFixture({academyPatch = '18.3b', metaPatch = '18.3b', metaSet = 18,
       if (pathname.endsWith('_overall')) {
         data.games = [{day:1,count:1200,patch:[patch,revision]},
           {day:2,count:1200,patch:[patch,revision]},{day:3,count:1200,patch:['18.2','']}];
+        if (extraNewestDayPatch) data.games.push({day:1,count:1200,patch:extraNewestDayPatch});
         data.levels = [{lvl_items:[2,3],places:[120,120,120,120,120,120,120,120]}];
       } else {
         const places = [12,11,10,10,8,6,4,2];

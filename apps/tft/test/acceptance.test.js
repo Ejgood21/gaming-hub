@@ -743,6 +743,28 @@ test('live success adopts a matching 18.3b source and current MetaTFT builds', a
   assert.equal(m.CompFinder.recommendations(input).rows[0].guide.id, infernoId);
 });
 
+test('live refresh adopts 19.1b builds when MetaTFT day one mixes 19.1 and 19.1b', async () => {
+  for (const omitAcademyPatch of [false, true]) {
+    const m = createModel({academy, meta, core, requireLive: true});
+    const fetchJSON = liveFixture({academyPatch:'19.1', metaPatch:'19.1b',
+      extraNewestDayPatch:['19.1',''], omitAcademyPatch});
+    const result = await refreshLiveData(m, {fetchJSON});
+    assert.equal(result.updated, true, result.notice);
+    assert.equal(m.Academy.live, true);
+    assert.equal(m.Academy.snapshot.patch, '19.1b');
+    assert.equal(m.MetaBuilds.dataFor({champion:'Ashe'}).patch, '19.1b');
+  }
+});
+
+test('live refresh rejects MetaTFT day one that mixes 19.1 and 19.2', async () => {
+  const m = createModel({academy, meta, core, requireLive: true});
+  const fetchJSON = liveFixture({academyPatch:'19.1', metaPatch:'19.1', extraNewestDayPatch:['19.2','']});
+  const result = await refreshLiveData(m, {fetchJSON});
+  assert.deepEqual(result, {updated:false, notice:'MetaTFT returned inconsistent current patch data'});
+  assert.equal(m.Academy.live, false);
+  assert.equal(m.Academy.snapshot, academy);
+});
+
 test('failed and mismatched refreshes leave stale comps and MetaTFT builds out of recommendations', async () => {
   const m = createModel({academy, meta, core, requireLive: true});
   const input = infernoPlan(true);
