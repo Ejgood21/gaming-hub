@@ -99,6 +99,16 @@
 .icon-select{position:relative;min-width:0;width:100%}.icon-select-trigger{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px 9px;min-height:43px;background:#26282c;color:#e5e5e5;border:1px solid #52555d;border-radius:5px;font-size:13px}.icon-select-trigger>.icon,.icon-select-trigger>.champ-icon,.any-icon{width:28px;height:28px;flex:0 0 28px}.icon-select-trigger>span:not(.picker-chevron):not(.any-icon){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.any-icon{display:inline-grid;place-items:center;background:#373a40;border-radius:3px;color:#9da6b1}.picker-chevron{margin-left:auto;color:#969da9}.icon-select-popup{position:absolute;left:0;right:0;top:calc(100% + 4px);min-width:205px;background:#232529;border:1px solid #626773;box-shadow:0 12px 28px #000a;border-radius:5px;z-index:50;padding:7px}.icon-select-popup[hidden]{display:none}.icon-select-search{width:100%;padding:7px 9px;border:1px solid #565d6a;background:#191b1f;color:#e4e8ef;font-size:12px;border-radius:4px;margin-bottom:5px}.icon-select-options{max-height:235px;overflow:auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:2px}.icon-select-option{display:flex;align-items:center;gap:8px;text-align:left;min-height:36px;padding:4px 6px;border:1px solid transparent;background:transparent;font-size:12px;color:#d6dbe4;flex-shrink:0}.icon-select-option>.icon,.icon-select-option>.champ-icon{width:28px;height:28px;flex-shrink:0}.icon-select-option b{margin-left:auto;color:#c6a867}.icon-select-option[aria-pressed=true]{background:#363632;border-color:#827548}.icon-select-option:hover,.icon-select-option:focus-visible{background:#3e4147}.picker-no-match{padding:12px;color:#a0a7b3;font-size:12px}.receive-holder .icon-select,#assign-holder label .icon-select{flex:1}.receive-holder>select[hidden],select[hidden]{display:none!important}.reference-controls label{position:relative}
 /* MetaTFT-style dark striped rows, square icons and colored tier badges. */
 #meta-reference{width:690px;background:#1e2023;border:1px solid #4a4e56;border-radius:7px;padding:18px;gap:12px}
+.reference-view:not([hidden]){display:flex;flex-direction:column;gap:inherit;min-height:0}
+#reference-holder-mode{align-self:flex-start;font-size:12px;padding:5px 9px;background:#303237;border-color:#565c67;color:#d7d9df}
+#reference-holder-view{overflow:auto}
+#reference-holder-picker .icon-select-popup{position:static;margin-top:4px;min-width:0}
+#reference-holder-result{font-size:13px;color:#d9dde2}
+.holder-build{display:flex;flex-direction:column;gap:8px;padding:10px;background:#242629;border:1px solid #35373b;border-radius:5px}
+.holder-build strong .champ-icon{width:28px;height:28px}
+.holder-build-details,.holder-build-items,.holder-build-tier{display:flex;align-items:center;gap:6px}
+.holder-build-details{flex-wrap:wrap;gap:8px 12px;font-variant-numeric:tabular-nums}
+.holder-build-items .icon{display:block;width:30px;height:30px;border-radius:2px}
 #reference-title{flex-wrap:nowrap;font-size:20px;line-height:1.25}#reference-title>.champ-icon{width:45px;height:45px;border-width:2px}#reference-title small{display:block;font-size:11px;font-weight:400;color:#aaaeb7;margin-top:4px}.reference-controls{gap:10px}.reference-controls label{font-size:11px;color:#aeb2bb}.reference-options label{font-size:12px;color:#d4d8df}.reference-options button{display:flex;align-items:center;gap:5px;background:#303237;border-color:#565c67;color:#d7d9df}.reference-options button .champ-icon{width:21px;height:21px}.reference-owned{display:flex;align-items:center;gap:6px;min-height:26px;flex-wrap:wrap}.reference-owned>span:first-child{font-size:11px;color:#a8afb8;margin-right:4px}.equipped-chip{display:inline-flex;position:relative;background:#1c442e;border:1px solid #70cc92;border-radius:3px;padding:2px}.equipped-chip>.icon{width:26px;height:26px}.equipped-chip>b{position:absolute;right:-3px;bottom:-4px;background:#79d499;color:#0c2315;font-size:10px;border-radius:3px;padding:0 2px}.reference-hint{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10px;color:#93bda3}.reference-hint button{font-size:10px;min-height:24px;padding:2px 6px;border-color:#4d535c;background:transparent;color:#b4bcc7}.reference-data{font-size:10px;color:#949ca9}.reference-data summary{cursor:pointer;min-height:18px}.reference-date{font-size:10px;color:#9ca6b4;margin:5px 0 0}
 .reference-table-heading,.reference-build{display:grid;grid-template-columns:minmax(148px,1fr) 52px 78px 90px;gap:6px;align-items:center}.reference-table-heading{padding:6px 10px;font-size:11px;color:#b8bec8;border-bottom:1px solid #5c543a;margin-bottom:-12px}.reference-table-heading>span:not(:first-child){text-align:right}.reference-table-heading>span:nth-child(2){text-align:center}
 #reference-results{gap:0;border-radius:0;min-height:0;max-height:55dvh}.reference-build{border:0;border-bottom:1px solid #35373b;border-radius:0;background:#242629;padding:6px 10px;min-height:49px}.reference-build:nth-child(even){background:#292b2f}.reference-build:hover{background:#35373c}.reference-items{display:flex;gap:5px;flex-wrap:nowrap;align-items:center}.reference-items .build-item{position:relative;display:block;width:36px;height:36px;min-height:36px;padding:0;border:1px solid #666058;border-radius:0;background:#16171a;flex-shrink:0}.reference-items .build-item>.icon{width:34px;height:34px;border-radius:0;border:0;display:block}.reference-items .build-item-name{display:none}.reference-items .build-item.equipped{border:2px solid #72d498;box-shadow:0 0 0 1px #3a7650;background:#205438}.reference-items .build-item.equipped>.icon{width:32px;height:32px}.equipped-check{position:absolute;right:-4px;bottom:-4px;background:#7ee0a4;color:#113923;min-width:14px;line-height:14px;text-align:center;border:1px solid #132c1d;border-radius:3px;font-size:11px;z-index:1}.reference-items .build-item.filter-selected{outline:2px solid #d0b65d;outline-offset:2px}.build-tier{width:27px;height:27px;border-radius:2px;justify-self:center;display:grid;place-items:center;font-size:17px;font-weight:700;color:#171717}.build-tier.tier-S{background:#ff7e83}.build-tier.tier-A{background:#ffbf7f}.build-average,.build-games{font-size:13px;color:#d9dde2;text-align:right;font-variant-numeric:tabular-nums}.build-games{font-size:12px;color:#b4bac4}.reference-empty{font-size:12px;line-height:1.7;padding:20px 9px;color:#afb9c8}
@@ -1798,6 +1808,7 @@ const {decodeMetaSnapshot} = require('./snapshots');
 module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker, PivotPlanner, meta}) {
   const cache=new Map();
   const freshness=15*60000;
+  const compareReference=(a,b)=>'SA'.indexOf(a.tier)-'SA'.indexOf(b.tier)||b.score-a.score||b.games-a.games;
   const key=entry=>JSON.stringify([entry.unit,entry.set,entry.patch]);
   const remember=(entry,source)=>{
     const id=key(entry),prior=cache.get(id);
@@ -1868,7 +1879,7 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
       if(!this.isCurrentSet(data)||data.unit!==this.champion(name)?.apiName)return [];
       const seen=new Set();
       return data.builds.filter(b=>['S','A'].includes(b.tier))
-        .sort((a,b)=>'SA'.indexOf(a.tier)-'SA'.indexOf(b.tier)||b.score-a.score||b.games-a.games)
+        .sort(compareReference)
         .flatMap(b=>{
           const ids=b.items.map(id=>Academy.itemMap.get(id));
           if(ids.some(id=>!byId[id]))return [];
@@ -1878,7 +1889,19 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
           return [{...b,ids,stalePatch:!this.isCompatible(data)}];
         });
     },
-    champion(name){return name&&Academy.snapshot.champions.find(c=>Academy.normalizeName(c.name)===Academy.normalizeName(name));},
+    bestHolder(units,item){
+      return units.flatMap(unit=>{
+        const data=this.dataFor({champion:unit});
+        if(!data)return [];
+        const build=this.referenceBuilds(unit,data).find(b=>b.ids.includes(item));
+        return build?[{unit,build}]:[];
+      }).sort((a,b)=>compareReference(a.build,b.build))[0];
+    },
+    champion(name){
+      if(!name)return;
+      return Academy.snapshot.champions.find(c=>c.apiName===name)||
+        Academy.snapshot.champions.find(c=>Academy.normalizeName(c.name)===Academy.normalizeName(name));
+    },
     unitPage(name){
       const apiName=this.champion(name)?.apiName;
       // MetaTFT's unit pages omit the DA_ prefix used by its stats API.
@@ -3243,7 +3266,7 @@ const AcademyUI=(() => {
   const status=document.createElement('span');status.id='meta-status';status.className='meta-status';document.querySelector('.academy-bar').append(status);
   const statusLink='<a href="https://www.metatft.com/units" target="_blank" rel="noopener noreferrer">MetaTFT supplement</a>';
   function connection(unit){
-    const info=connections.get(unit),cached=MetaBuilds.find(Academy.snapshot.champions.find(c=>c.apiName===unit)?.name,true);
+    const info=connections.get(unit),cached=MetaBuilds.find(unit,true);
     const live=MetaBuilds.isCompatible(cached?.entry);
     return {...info,unit,source:cached?.source==='live'&&!live?'saved':cached?.source||'unavailable'};
   }
@@ -3300,7 +3323,7 @@ const AcademyUI=(() => {
     const id=unit.apiName,now=Date.now(),info=connections.get(id)||{};
     const {set,patch}=Academy.snapshot,revision=Academy.revision,requestKey=JSON.stringify([id,revision]);
     if(pending.has(requestKey)||now-(attempted.get(requestKey)||0)<(info.error?5*60000:freshness))return;
-    const cached=MetaBuilds.dataFor({champion:unit.name});
+    const cached=MetaBuilds.dataFor({champion:id});
     if(cached&&now-Number(cached.fetchedAt||0)<freshness){
       if(info.revision!==revision)mark(id,{revision,phase:'idle',error:''});
       return;
@@ -3318,7 +3341,7 @@ const AcademyUI=(() => {
       const result=await fetchMetaTFT(id,{fetchJSON:fetch});
       if(revision!==Academy.revision)return;
       const data=MetaBuilds.compact(result.overall,result.items,result.patch);
-      if(data.set!=='TFTSet'+set||!data.builds.length)throw Error('Stats unavailable for this set');
+      if(data.set!=='TFTSet'+set)throw Error('Stats unavailable for this set');
       if(data.patch!==patch)throw Error(`Stale patch ${data.patch} (Academy ${patch})`);
       data.fetchedAt=Date.now();MetaBuilds.cache(data,'live');mark(id,{error:''});
       try{localStorage.setItem(key,JSON.stringify(MetaBuilds.cached()));}catch{}
@@ -3352,13 +3375,34 @@ const AcademyUI=(() => {
 /* Compact champion reference. */
 (() => {
   const makeDialog=(id,html)=>{const d=document.createElement('dialog');d.id=id;d.innerHTML=html;document.body.append(d);return d;};
-  const reference=makeDialog('meta-reference','<div class="modal-heading"><h2 id="reference-title">MetaTFT · S/A item builds</h2><button data-close="meta-reference" aria-label="Close builds">×</button></div><div class="reference-controls"><label>Champion <select id="reference-champion"></select></label><label>Containing item <select id="reference-item"><option value="">Any item</option></select></label></div><div class="reference-options"><label><input type="checkbox" id="reference-equipped" checked> Match completed items</label><button id="reference-pivot">Pivot to an item…</button><button id="reference-site">Open MetaTFT here ↗</button></div><div id="reference-owned" class="reference-owned"></div><div class="reference-hint"><span>Green ✓ = completed on this champion</span><button id="reference-clear">Clear item filter</button></div><details class="reference-data"><summary id="reference-data-summary">Data details</summary><p id="reference-date" class="reference-date"></p></details><div class="reference-table-heading"><span>Build</span><span>Tier</span><span>Avg place</span><span>Games</span></div><div id="reference-results"></div>');
+  const reference=makeDialog('meta-reference',`
+    <div class="modal-heading"><h2 id="reference-title">MetaTFT · S/A item builds</h2><button data-close="meta-reference" aria-label="Close builds">×</button></div>
+    <button type="button" id="reference-holder-mode" aria-controls="reference-holder-view">Best holder for this item</button>
+    <div id="reference-champion-view" class="reference-view">
+      <div class="reference-controls"><label>Champion <select id="reference-champion"></select></label><label>Containing item <select id="reference-item"><option value="">Any item</option></select></label></div>
+      <div class="reference-options"><label><input type="checkbox" id="reference-equipped" checked> Match completed items</label><button id="reference-pivot">Pivot to an item…</button><button id="reference-site">Open MetaTFT here ↗</button></div>
+      <div id="reference-owned" class="reference-owned"></div>
+      <div class="reference-hint"><span>Green ✓ = completed on this champion</span><button id="reference-clear">Clear item filter</button></div>
+      <details class="reference-data"><summary id="reference-data-summary">Data details</summary><p id="reference-date" class="reference-date"></p></details>
+      <div class="reference-table-heading"><span>Build</span><span>Tier</span><span>Avg place</span><span>Games</span></div>
+      <div id="reference-results"></div>
+    </div>
+    <div id="reference-holder-view" class="reference-view" hidden>
+      <div id="reference-holder-picker"><select id="reference-holder-item"><option value="">Choose an item</option></select></div>
+      <div id="reference-holder-result" role="status"></div>
+    </div>`);
   reference.setAttribute('aria-labelledby','reference-title');
   const site=makeDialog('meta-site','<div class="modal-heading"><h2 id="site-title">MetaTFT</h2><a id="site-external" target="_blank" rel="noopener noreferrer">Open in new tab ↗</a><button data-close="meta-site" aria-label="Close MetaTFT page">×</button></div><p class="frame-note">If the page stays blank or embedding is blocked, use the new-tab link.</p><iframe id="meta-frame" title="MetaTFT champion page" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" referrerpolicy="strict-origin-when-cross-origin"></iframe>');
   site.setAttribute('aria-labelledby','site-title');
   const champSelect=document.getElementById('reference-champion'),itemSelect=document.getElementById('reference-item');
   let selected='',itemFilter='',matchEquipped=true,opener=null,lastSnapshot;
   const champPicker=IconUI.picker(champSelect,'champion','Champion'),itemPicker=IconUI.picker(itemSelect,'item','Containing item');
+  const championView=document.getElementById('reference-champion-view');
+  const title=document.getElementById('reference-title');
+  const holderMode=document.getElementById('reference-holder-mode'),holderView=document.getElementById('reference-holder-view');
+  const holderSelect=document.getElementById('reference-holder-item'),holderControl=document.getElementById('reference-holder-picker');
+  const holderResult=document.getElementById('reference-holder-result'),holderPicker=IconUI.picker(holderSelect,'item','Item');
+  let holderSnapshot;
   function champions(){
     lastSnapshot=Academy.snapshot;
     const all=[...new Map(Academy.snapshot.champions.filter(c=>c.name).map(c=>[c.name,c])).values()].sort((a,b)=>a.name.localeCompare(b.name));
@@ -3380,7 +3424,7 @@ const AcademyUI=(() => {
     });
     document.getElementById('reference-date').textContent=MetaBuilds.isCurrentSet(data)?`${filtered.length} builds · ${data.rankFilter==='ALL'?'All ranks':'Platinum+'} · Patch ${data.patch||'?'}${MetaBuilds.isCompatible(data)?'':' · saved data'}`:'No rankings available for this champion in the loaded set.';
     const connection=MetaBuilds.connection(selected);
-    document.getElementById('reference-title').innerHTML=IconUI.champion(selected)+'<span>'+esc(selected)+' <small>MetaTFT · S/A builds</small></span>';
+    if(holderView.hidden)title.innerHTML=IconUI.champion(selected)+'<span>'+esc(selected)+' <small>MetaTFT · S/A builds</small></span>';
     document.getElementById('reference-data-summary').textContent=`${filtered.length} builds · ${connection.source}${data&&!MetaBuilds.isCompatible(data)?' · saved data':''}${connection.error?' · refresh unavailable':''}`;
     document.getElementById('reference-owned').innerHTML=equipped.length?'<span>Equipped</span>'+equipped.map(id=>`<span class="equipped-chip" title="${esc(byId[id].name)}">${icon(id)}<b>✓</b></span>`).join(''):'<span>No completed items assigned to this champion</span>';
     document.getElementById('reference-pivot').disabled=!MetaBuilds.isCompatible(data);
@@ -3395,12 +3439,80 @@ const AcademyUI=(() => {
     document.getElementById('reference-site').innerHTML=IconUI.champion(selected)+'<span>MetaTFT page ↗</span>';
   }
 
+  const holderRoster=guide=>[...new Set(guide.finalComp.map(unit=>unit.apiName))];
+  function drawHolder(){
+    const guide=Academy.guide(state),item=holderSelect.value;
+    holderControl.hidden=!guide;
+    if(!guide){holderResult.textContent='No comp selected.';return;}
+    if(!item){holderResult.textContent='';return;}
+    const roster=holderRoster(guide);
+    const missing=roster.filter(unit=>!MetaBuilds.dataFor({champion:unit}));
+    const checking=missing.some(unit=>{
+      const {revision,phase}=MetaBuilds.connection(unit);
+      return revision===Academy.revision&&(phase==='queued'||phase==='checking');
+    });
+    if(AcademyUI.isChecking()||checking){holderResult.textContent='Loading MetaTFT builds…';return;}
+    if(!Academy.live||guide.set!==Academy.snapshot.set||!roster.length||missing.length){
+      holderResult.textContent='Live MetaTFT builds are unavailable for this comp.';return;
+    }
+    const match=MetaBuilds.bestHolder(roster,item);
+    if(!match){holderResult.textContent=`No S/A build for any champion in this comp uses ${byId[item].name}.`;return;}
+    const {unit,build}=match;
+    const items=build.ids.map(id=>`<span role="img" aria-label="${esc(byId[id].name)}" title="${esc(byId[id].name)}">${icon(id)}</span>`).join('');
+    holderResult.innerHTML=`<article class="holder-build">
+      <strong>${IconUI.championLabel(MetaBuilds.champion(unit).name,unit)}</strong>
+      <div class="holder-build-details">
+        <div class="holder-build-items">${items}</div>
+        <span class="holder-build-tier"><b class="build-tier tier-${build.tier}">${build.tier}</b> tier</span>
+        <span>${build.avg.toFixed(2)} avg place</span>
+        <span>${build.games.toLocaleString()} games</span>
+      </div>
+    </article>`;
+  }
+  function refreshHolder(){
+    if(holderSnapshot!==Academy.snapshot){
+      holderSnapshot=Academy.snapshot;
+      const previous=holderSelect.value;
+      const ids=[...new Set(Academy.itemMap.values())].sort((a,b)=>byId[a].name.localeCompare(byId[b].name));
+      holderSelect.innerHTML='<option value="">Choose an item</option>'+ids.map(id=>`<option value="${esc(id)}">${esc(byId[id].name)}</option>`).join('');
+      if(ids.includes(previous))holderSelect.value=previous;
+      holderPicker.refresh();
+    }
+    const guide=Academy.guide(state);
+    if(holderSelect.value&&guide?.set===Academy.snapshot.set){
+      for(const unit of holderRoster(guide))MetaBuilds.request(unit);
+    }
+    drawHolder();
+  }
+  function setHolderMode(show){
+    holderView.hidden=!show;
+    championView.hidden=show;
+    holderMode.textContent=show?'Back to champion builds':'Best holder for this item';
+    if(show){
+      champPicker.close();itemPicker.close();
+      title.textContent='MetaTFT · S/A item builds';
+      refreshHolder();
+    }else{
+      holderPicker.close();
+      drawReference();
+    }
+  }
   function openReference(name,button){
-    opener=button;selected=name||selected;itemFilter='';champPicker.close();itemPicker.close();champions();drawReference();reference.showModal();if(button)button.setAttribute('aria-expanded','true');MetaBuilds.request(selected);
+    opener=button;selected=name||selected;itemFilter='';holderSelect.value='';
+    holderPicker.refresh();champPicker.close();itemPicker.close();
+    champions();setHolderMode(false);reference.showModal();
+    if(button)button.setAttribute('aria-expanded','true');
+    MetaBuilds.request(selected);
   }
   window.MetaReference={open:openReference,selected:()=>selected,filter(id){itemFilter=id;matchEquipped=true;document.getElementById('reference-equipped').checked=true;drawReference();},refresh:drawReference,openPage(url,title,portrait=''){document.getElementById('site-title').innerHTML=portrait+'<span>'+esc(title)+'</span>';document.getElementById('site-external').href=url;document.getElementById('meta-frame').title=title;document.getElementById('meta-frame').src=url;site.showModal();}};
   document.getElementById('reference-pivot').addEventListener('click',()=>DecisionUI.openPivot(selected));
   document.getElementById('reference-clear').addEventListener('click',()=>{itemFilter='';drawReference();});
+  holderMode.addEventListener('click',()=>{
+    const show=holderView.hidden;
+    setHolderMode(show);
+    if(!show)MetaBuilds.request(selected);
+  });
+  holderSelect.addEventListener('change',refreshHolder);
   document.addEventListener('click',e=>{const b=e.target.closest('[data-champion-builds]');if(b)openReference(b.dataset.championBuilds,b);});
   champSelect.addEventListener('change',()=>{selected=champSelect.value;itemFilter='';drawReference();MetaBuilds.request(selected);});
   itemSelect.addEventListener('change',()=>{itemFilter=itemSelect.value;drawReference();});
@@ -3410,8 +3522,10 @@ const AcademyUI=(() => {
     MetaReference.openPage(MetaBuilds.unitPage(selected),selected+' · MetaTFT',IconUI.champion(selected));
   });
   site.addEventListener('close',()=>document.getElementById('meta-frame').removeAttribute('src'));
-  reference.addEventListener('close',()=>{champPicker.close();itemPicker.close();if(opener){opener.setAttribute('aria-expanded','false');if(opener.isConnected)opener.focus();}});
-  document.addEventListener('carousel-meta-updated',()=>{if(reference.open)drawReference();});
+  reference.addEventListener('close',()=>{champPicker.close();itemPicker.close();holderPicker.close();if(opener){opener.setAttribute('aria-expanded','false');if(opener.isConnected)opener.focus();}});
+  document.addEventListener('carousel-meta-updated',()=>{
+    if(reference.open)(holderView.hidden?drawReference:drawHolder)();
+  });
   document.addEventListener('carousel-new-game',()=>{reference.close();site.close();document.getElementById('meta-frame').removeAttribute('src');});
   const oldRender=render;render=function(){
     oldRender();
@@ -3421,7 +3535,8 @@ const AcademyUI=(() => {
     }
     if(reference.open){
       if(lastSnapshot!==Academy.snapshot)champions();
-      MetaBuilds.request(selected);drawReference();
+      if(holderView.hidden){MetaBuilds.request(selected);drawReference();}
+      else refreshHolder();
     }
   };
   render();

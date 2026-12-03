@@ -743,6 +743,35 @@ test('live success adopts a matching 18.3b source and current MetaTFT builds', a
   assert.equal(m.CompFinder.recommendations(input).rows[0].guide.id, infernoId);
 });
 
+test('best holder ranks exact S/A item matches across the roster by tier, score, and games', () => {
+  const {Academy, MetaBuilds} = createModel({academy, meta, core, requireLive:true});
+  Academy.live = true;
+  const items = ['DA_RedBuff', 'DA_InfinityEdge', 'DA_LastWhisper'];
+  const redBuff = Academy.itemMap.get('DA_RedBuff');
+  const roster = ['DA_18_Caitlyn', 'DA_18_Sivir', 'DA_18_Tristana', 'DA_18_Rakan'];
+  function cache(unit, tier, score, games, buildItems=items, source='live') {
+    MetaBuilds.cache({unit, set:'TFTSet18', patch:academy.patch, updated:Date.now(), fetchedAt:Date.now(),
+      builds:[{items:buildItems, tier, score, games, avg:3.25}]},source);
+  }
+  cache(roster[0], 'A', .34, 900);
+  cache(roster[1], 'S', .41, 600);
+  cache(roster[2], 'S', .42, 200);
+  cache(roster[3], 'S', .42, 500);
+  cache('DA_18_Ashe', 'S', .75, 1000);
+  assert.equal(MetaBuilds.bestHolder(roster.slice(0,2),redBuff).unit,roster[1]);
+  assert.equal(MetaBuilds.bestHolder(roster.slice(0,3),redBuff).unit,roster[2]);
+  const match = MetaBuilds.bestHolder(roster,redBuff);
+  assert.equal(match.unit,roster[3]);
+  assert.deepEqual(match.build.ids,items.map(id=>Academy.itemMap.get(id)));
+  assert.equal(match.build.games,500);
+
+  const lower = ['DA_18_Sejuani', 'DA_Vi18', 'DA_18_Ahri'];
+  cache(lower[0], 'B', .24, 1000);
+  cache(lower[1], 'S', .75, 1000, ['DA_RedBuffRadiant', ...items.slice(1)]);
+  cache(lower[2], 'S', .75, 1000, items, 'browser cache');
+  assert.equal(MetaBuilds.bestHolder(lower,redBuff),undefined);
+});
+
 test('live refresh adopts 19.1b builds when MetaTFT day one mixes 19.1 and 19.1b', async () => {
   for (const omitAcademyPatch of [false, true]) {
     const m = createModel({academy, meta, core, requireLive: true});
