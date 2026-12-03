@@ -61,6 +61,11 @@ export async function checkAugmentReasonsAndAnvils(page,width) {
   await aimYi();
   await openFromTop(augmentButton,chooser);
 
+  const caps = await enterAugment('Deadlier Caps');
+  assert.equal(await caps.locator('.augment-verdict-line').textContent(),'Do not take Deadlier Caps');
+  assert.match(await caps.locator('.augment-phrase').textContent(),/^Ability Power doesn't help this AD comp/);
+  await caps.getByRole('button',{name:'Reroll this offer',exact:true}).click();
+
   const single = await enterAugment('Upward Mobility');
   const singleReason = single.locator('.augment-phrase');
   assert.equal(await singleReason.textContent(),'Only fits AP Fast 9');
