@@ -495,6 +495,83 @@ async function replayAugmentFixtures() {
   }
 }
 
+async function replayBestHolder() {
+  const guide = academy.guides.find(g=>g.title==='Ahri Morgana');
+  const roster = guide.finalComp.map(unit=>unit.apiName);
+  const fixture = liveFixture({allowOtherUnits:true,guides:[guide]});
+  const builds = {
+    DA_Taric18:'DA_RedBuff|DA_GuinsoosRageblade|DA_InfinityEdge',
+    DA_Karma18:'DA_DeathbladeRadiant|DA_IonicSpark|DA_JeweledGauntlet',
+    DA_18_Caitlyn:'DA_RedBuff|DA_Deathblade|DA_InfinityEdge'
+  };
+  for (const width of [390,1440]) {
+    const page = await newPage(width);
+    const requested = [];
+    let releaseTaric;
+    const taricPending = new Promise(resolve=>{releaseTaric=resolve;});
+    await routeFixture(page,async url=>{
+      const response = await fixture(url);
+      if(!url.pathname.endsWith('/unit_detail_items'))return response;
+      const unit = url.searchParams.get('unit');
+      requested.push(unit);
+      if(unit==='DA_Taric18')await taricPending;
+      const data = await response.json();
+      if(builds[unit])data.builds[0].buildNames=builds[unit];
+      if(unit==='DA_18_Sentry')data.builds=[];
+      return {...response,json:async()=>data};
+    });
+    await page.goto(origin);
+    await page.getByText('Live · Patch 18.3b',{exact:false}).waitFor();
+    const dialog = page.locator('#meta-reference');
+    const result = dialog.locator('#reference-holder-result');
+    const openHolder = () => dialog.getByRole('button',{name:'Best holder for this item',exact:true}).click();
+    const close = () => dialog.getByRole('button',{name:'Close builds',exact:true}).click();
+    const pick = async name => {
+      await dialog.getByRole('button',{name:'Item',exact:true}).click();
+      await dialog.getByRole('searchbox',{name:'Search item',exact:true}).fill(name);
+      await dialog.getByRole('button',{name,exact:true}).click();
+    };
+
+    // Cache a live match for a champion outside the comp.
+    await page.evaluate(()=>window.MetaReference.open('Caitlyn'));
+    await dialog.getByText('1 builds · live',{exact:true}).waitFor();
+    await openHolder();
+    assert.equal(await result.innerText(),'No comp selected.');
+    assert.equal(await dialog.getByRole('button',{name:'Item',exact:true}).count(),0);
+    assert.deepEqual(requested,['DA_18_Ashe','DA_18_Caitlyn']);
+    await close();
+
+    await page.getByRole('button',{name:'Choose Ahri Morgana',exact:true}).click();
+    await page.getByRole('button',{name:'Open Ahri S/A item builds',exact:true}).click();
+    await openHolder();
+    assert.ok(!requested.includes('DA_Taric18'));
+    await pick('Red Buff');
+    await result.getByText('Loading MetaTFT builds…',{exact:true}).waitFor();
+    releaseTaric();
+    await result.getByText('Taric',{exact:true}).waitFor();
+    assert.equal(await result.locator('img.champ-icon').count(),1);
+    for(const item of ['Red Buff',"Guinsoo's Rageblade",'Infinity Edge']) {
+      assert.equal(await result.getByRole('img',{name:item,exact:true}).locator('img.icon').count(),1);
+    }
+    assert.equal(await result.locator('.holder-build-items img').count(),3);
+    assert.match(await result.locator('.holder-build-tier').innerText(),/^S\s+tier$/);
+    assert.match(await result.innerText(),/3\.56 avg place/);
+    assert.match(await result.innerText(),/63 games/);
+    assert.deepEqual(requested.toSorted(),['DA_18_Ashe','DA_18_Caitlyn',...roster].sort());
+
+    await pick('Deathblade');
+    assert.equal(await result.innerText(),'No S/A build for any champion in this comp uses Deathblade.');
+    assert.equal(await result.locator('*').count(),0);
+    assert.equal(await dialog.locator('#reference-results').isVisible(),false);
+    assert.equal(requested.length,roster.length+2);
+    await dialog.getByRole('button',{name:'Back to champion builds',exact:true}).click();
+    assert.equal(await dialog.locator('#reference-results').isVisible(),true);
+    await page.close();
+    assert.deepEqual(errors,[]);
+    console.log(`${width} × 844 · Red Buff holder, exact no-match, roster requests, and no-comp state passed · zero console errors`);
+  }
+}
+
 async function replayLive() {
   for (const width of [390,1440]) {
     const page = await newPage(width,process.env.TFT_BROWSER_IGNORE_HTTPS_ERRORS==='1');
@@ -588,6 +665,7 @@ try {
   if (process.argv.includes('--live')) await replayLive();
   else {
     await replayInlinePivotLink();
+    await replayBestHolder();
     await replayFixtures();
     await replayAugmentFixtures();
   }
