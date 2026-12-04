@@ -16,7 +16,9 @@
   }
   MetaBuilds.connection=name=>connection(MetaBuilds.champion(name)?.apiName);
   MetaBuilds.pivotNotice=name=>{
-    if(!name||MetaBuilds.dataFor({champion:name}))return '';
+    if(!name)return '';
+    const data=MetaBuilds.dataFor({champion:name});
+    if(data)return data.noBuildsRecorded?'Academy baseline · No MetaTFT builds recorded this patch':'';
     const {revision,phase}=MetaBuilds.connection(name);
     return Academy.live&&revision===Academy.revision&&phase!=='idle'
       ?'Academy baseline — checking MetaTFT champion data'
@@ -85,7 +87,7 @@
       const result=await fetchMetaTFT(id,{fetchJSON:fetch});
       if(revision!==Academy.revision)return;
       const data=MetaBuilds.compact(result.overall,result.items,result.patch);
-      if(data.set!=='TFTSet'+set||!data.builds.length)throw Error('Stats unavailable for this set');
+      if(data.set!=='TFTSet'+set||(!data.builds.length&&!data.noBuildsRecorded))throw Error('Stats unavailable for this set');
       if(data.patch!==patch)throw Error(`Stale patch ${data.patch} (Academy ${patch})`);
       data.fetchedAt=Date.now();MetaBuilds.cache(data,'live');mark(id,{error:''});
       try{localStorage.setItem(key,JSON.stringify(MetaBuilds.cached()));}catch{}

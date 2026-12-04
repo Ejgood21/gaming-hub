@@ -101,6 +101,21 @@ async function checkUnitPageLinks(page, champion, url, {inline=false}={}) {
   if (inline) await checkNewTab(page.locator('.inline-pivot').getByRole('link',{name:/MetaTFT [SA] build/}));
 }
 
+async function selectReferenceChampion(page, champion) {
+  if (await page.locator('#reference-champion').inputValue()===champion) return;
+  await page.getByRole('button',{name:'Champion',exact:true}).click();
+  await page.getByRole('searchbox',{name:'Search champion',exact:true}).fill(champion);
+  await page.locator(`#reference-champion-choices [data-option-value="${champion}"]`).click();
+}
+
+async function checkTaricEmptyReference(page) {
+  const dialog = page.locator('#meta-reference');
+  await dialog.getByText('No S/A builds recorded for Taric on MetaTFT yet this patch.',{exact:true}).waitFor();
+  assert.equal(await dialog.locator('#reference-data-summary').innerText(),'0 builds · live');
+  assert.doesNotMatch(await dialog.innerText(),/unavailable|No matching S\/A builds/);
+  assert.equal(await dialog.locator('.reference-build').count(),0);
+}
+
 async function replayInlinePivotLink() {
   const page = await newPage(390);
   await page.addInitScript(appOrigin=>{
@@ -123,6 +138,67 @@ async function replayInlinePivotLink() {
   await checkUnitPageLinks(page,'Alune','https://www.metatft.com/units/18_Alune?set=TFTSet18',{inline:true});
   assert.deepEqual(errors,[]);
   console.log('Fixture replay passed for the MetaTFT iframe, new-tab link, and inline pivot link.');
+  await page.close();
+}
+
+async function replayEmptyChampionBuilds() {
+  const page = await newPage(390);
+  await page.clock.install();
+  await page.addInitScript(appOrigin=>{
+    if (location.origin!==appOrigin) return;
+    localStorage.setItem('carousel-tracker-v1',JSON.stringify({
+      queue:[{item:'WarmogsArmor',champion:'Taric'}],owned:{},pins:[]
+    }));
+  },origin);
+  const taric = 'DA_19_Taric', ahri = 'DA_19_Ahri';
+  const unitIds = new Map([['DA_Taric18',taric],['DA_18_Ahri',ahri]]);
+  const set19Champions = academy.champions.filter(unit=>unitIds.has(unit.apiName))
+    .map(unit=>({...unit,apiName:unitIds.get(unit.apiName),set:19}));
+  const ahriGuide = academy.guides.find(guide=>guide.title==='Ahri Morgana');
+  const stats = liveFixture({academySet:19,academyPatch:'19.1b',metaPatch:'19.1b',allowOtherUnits:true,emptyUnits:[taric],
+    assets:{...academy,champions:set19Champions},
+    guides:[{...ahriGuide,set:19,mainChampion:{apiName:ahri},finalComp:ahriGuide.finalComp
+      .filter(unit=>unitIds.has(unit.apiName)).map(unit=>({...unit,apiName:unitIds.get(unit.apiName)}))}]
+  });
+  let taricRequests = 0;
+  await routeFixture(page,url=>{
+    if (url.pathname.endsWith('/unit_detail_items') && url.searchParams.get('unit')===taric) taricRequests++;
+    return stats(url);
+  });
+  await page.goto(origin);
+  const openTaric = page.getByRole('button',{name:'Taric S/A builds',exact:true});
+  const closeBuilds = page.getByRole('button',{name:'Close builds',exact:true});
+  await openTaric.click();
+  await checkTaricEmptyReference(page);
+  const saved = await page.evaluate(unit=>JSON.parse(localStorage.getItem('carousel-metatft-v2')).find(data=>data.unit===unit),taric);
+  assert.deepEqual(saved.builds,[]);
+
+  await page.clock.fastForward(60_000);
+  await selectReferenceChampion(page,'Ahri');
+  await page.locator('#reference-data-summary').getByText('1 builds · live',{exact:true}).waitFor();
+  assert.equal(await page.locator('#reference-results .build-tier').innerText(),'S');
+  await closeBuilds.click();
+  await page.getByRole('button',{name:/^Pivot Warmog.* for Taric$/}).click();
+  await page.locator('#pivot-data-note').getByText('Academy baseline · No MetaTFT builds recorded this patch',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Close pivot chooser',exact:true}).click();
+  assert.equal(taricRequests,1);
+
+  const refresh = page.getByRole('button',{name:'Refresh live data',exact:true});
+  assert.equal(await refresh.isEnabled(),true);
+  await Promise.all([
+    page.waitForResponse(response=>{
+      const url = new URL(response.url());
+      return response.ok() && url.pathname.endsWith('/unit_detail_items') && url.searchParams.get('unit')===taric;
+    }),
+    refresh.click()
+  ]);
+  await openTaric.click();
+  await checkTaricEmptyReference(page);
+  await checkUnitPageLinks(page,'Taric','https://www.metatft.com/units/19_Taric?set=TFTSet19');
+  assert.equal(await refresh.isEnabled(),true);
+  assert.equal(taricRequests,2);
+  assert.deepEqual(errors,[]);
+  console.log('Fixture replay passed for empty Taric builds, live Ahri builds, the queue pivot notice, and manual refresh.');
   await page.close();
 }
 
@@ -562,11 +638,7 @@ async function replayLive() {
 
     if (set===19 && champions.some(unit=>unit.apiName==='DA_19_Ahri')) {
       await page.locator('#queue [data-champion-builds]').first().click();
-      if (await page.locator('#reference-champion').inputValue()!=='Ahri') {
-        await page.getByRole('button',{name:'Champion',exact:true}).click();
-        await page.getByRole('searchbox',{name:'Search champion',exact:true}).fill('Ahri');
-        await page.locator('#reference-champion-choices [data-option-value="Ahri"]').click();
-      }
+      await selectReferenceChampion(page,'Ahri');
       const summary = page.locator('#reference-data-summary');
       await summary.getByText(/^[1-9]\d* builds · live$/).waitFor({timeout:25000});
       const count = Number.parseInt(await summary.innerText(),10);
@@ -578,6 +650,23 @@ async function replayLive() {
       await checkUnitPageLinks(page,'Ahri','https://www.metatft.com/units/19_Ahri?set=TFTSet19');
       console.log(`${width} × 844 · Ahri · ${count} live S/A builds · Patch ${patch} · MetaTFT link replay passed`);
     }
+    const taric = champions.find(unit=>unit.name==='Taric');
+    if (set===19 && taric) {
+      const taricResponse = response => new URL(response.url()).searchParams.get('unit')===taric.apiName;
+      const response = metaItems.find(taricResponse) || page.waitForResponse(response=>{
+        const {hostname,pathname}=new URL(response.url());
+        return response.ok()&&hostname==='api-hc.metatft.com'&&pathname.endsWith('/unit_detail_items')&&taricResponse(response);
+      },{timeout:25000});
+      await page.locator('#queue [data-champion-builds]').first().click();
+      await selectReferenceChampion(page,'Taric');
+      const {builds} = await (await response).json();
+      if (!builds.length) await checkTaricEmptyReference(page);
+      else await page.locator('#reference-data-summary').getByText(/^\d+ builds · live$/).waitFor({timeout:25000});
+      const pageId = taric.apiName==='DA_19_Taric' ? '19_Taric' : 'Taric19';
+      await checkUnitPageLinks(page,'Taric',`https://www.metatft.com/units/${pageId}?set=TFTSet19`);
+      assert.equal(await page.getByRole('button',{name:'Refresh live data',exact:true}).isEnabled(),true);
+      console.log(`${width} × 844 · Taric · ${builds.length} builds returned by MetaTFT · link replay passed · refresh enabled`);
+    }
     await page.close();
     assert.deepEqual(errors,[]);
     console.log(`${width} × 844 · Live Set ${set} Patch ${patch} · ${guides.length} Academy comps matched · ${guide.title} imported · zero console errors`);
@@ -588,6 +677,7 @@ try {
   if (process.argv.includes('--live')) await replayLive();
   else {
     await replayInlinePivotLink();
+    await replayEmptyChampionBuilds();
     await replayFixtures();
     await replayAugmentFixtures();
   }

@@ -19,6 +19,8 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
     freshness,
     compact(overall, detail, verifiedPatch) {
       if(!overall||!detail||overall.unit!==detail.unit||overall.tft_set!==detail.tft_set||!Array.isArray(overall.levels)||!Array.isArray(detail.builds)||!Array.isArray(detail.items))throw Error('Unrecognized MetaTFT data');
+      const metadata={unit:detail.unit,set:detail.tft_set,patch:verifiedPatch||String(detail.build_games?.[0]?.patch||''),rankFilter:detail.filter_adjustment?.rank_filter||'ALL',updated:Math.min(Number(overall.updated)||0,Number(detail.updated)||0)};
+      if(!detail.builds.length)return {...metadata,builds:[],noBuildsRecorded:true};
       const sum=a=>a.reduce((s,n)=>s+n,0), total=p=>sum(p.map((n,i)=>n*(i+1)));
       const levels=overall.levels.filter(r=>Number(r.lvl_items[0])<=4&&Number(r.lvl_items[1])===3);
       const count=sum(levels.map(r=>sum(r.places))), mean=sum(levels.map(r=>total(r.places)))/count;
@@ -38,7 +40,7 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
       const third=builds[Math.min(2,builds.length-1)]?.score;
       const scale=third>0&&third<.35?.35/third:1;
       for(const b of builds){b.score*=scale;b.tier=b.score>=.35?'S':b.score>=.25?'A':b.score>=.15?'B':b.score>=.05?'C':'D';b.score=+b.score.toFixed(5);b.avg=+b.avg.toFixed(3);}
-      return {unit:detail.unit,set:detail.tft_set,patch:verifiedPatch||String(detail.build_games?.[0]?.patch||''),rankFilter:detail.filter_adjustment?.rank_filter||'ALL',updated:Math.min(Number(overall.updated)||0,Number(detail.updated)||0),builds:builds.filter(b=>b.items.length===3&&b.games>=30)};
+      return {...metadata,builds:builds.filter(b=>b.items.length===3&&b.games>=30)};
     },
     isCurrentSet(data){return data?.set==='TFTSet'+Academy.snapshot.set;},
     isCompatible(data){

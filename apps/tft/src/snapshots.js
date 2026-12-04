@@ -99,7 +99,10 @@ function metaPatch(overall, items) {
   const patch = latest.at(-1);
   const base = numericPatch(patch || '');
   const builds = new Set((items.build_games || []).map(row => patchId(row.patch, row.b_patch_version)));
-  if (!base || latest.some(id => numericPatch(id) !== base) || builds.size !== 1 || !builds.has(patch)) {
+  // With no recorded builds, only the overall stats carry patch metadata.
+  const emptyWithoutBuildPatch = Array.isArray(items.builds) && items.builds.length === 0 && builds.size === 0;
+  if (!base || latest.some(id => numericPatch(id) !== base) ||
+      (!emptyWithoutBuildPatch && (builds.size !== 1 || !builds.has(patch)))) {
     throw new Error('MetaTFT returned inconsistent current patch data');
   }
   return patch;
