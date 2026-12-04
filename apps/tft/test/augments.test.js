@@ -16,6 +16,7 @@ const caps = 'DA_DeadlierCaps';
 const tears = 'DA_FlowingTears';
 const kingslayer = 'DA_Kingslayer';
 const mobility = 'DA_UpwardMobility';
+const implants = 'DA_CyberneticImplants_Gold';
 
 function setup(ids) {
   const guide = {...apFast9, augments:[{apiName:mobility}]};
@@ -120,6 +121,56 @@ test('a different selected comp overrides a contextual take for an exclusive Aca
   const another = {...endorsing,id:'third',title:'Another Comp'};
   Academy.useSnapshot({...Academy.snapshot,guides:[endorsing,selected,another]});
   assert.deepEqual(verdicts(AugmentAdvisor.compare(plan)),['take','decent','avoid']);
+});
+
+test('Cybernetic Implants warns a saved AP Lillia comp even with Academy and component support', () => {
+  const {Academy, AugmentAdvisor, CompFinder, plan} = setup(['','','']);
+  const guide = {id:'d0xbb8d9x2i5knh',title:'Dancin N Prancin Lillia',set:19,
+    mainChampion:{apiName:'DA_Lillia19'},
+    finalComp:[{apiName:'DA_Lillia19',items:['DA_Bloodthirster','DA_TitansResolve','DA_ArchangelsStaff']}],
+    augments:[{apiName:implants},{apiName:'DA_StandUnited'}]};
+  const others = academy.guides.filter(guide=>['Yi Rengar','Ashe Fast 9','Inferno Fast 9'].includes(guide.title.trim()))
+    .map(guide=>({...guide,augments:[{apiName:implants}]}));
+  assert.equal(others.length,3);
+  Academy.useSnapshot({...Academy.snapshot,guides:[guide,...others]});
+  plan.activeComp = {id:guide.id,guide,title:guide.title};
+  plan.queue = [{item:'Bloodthirster'},{item:'ArchangelsStaff'}];
+  assert.equal(AugmentAdvisor.enter(plan,0,implants),true);
+
+  const early = AugmentAdvisor.compare(plan).rows[0];
+  assert.equal(early.offRound,true);
+  assert.match(early.reasons[0].text,/3-2 and 4-2/);
+  assert.deepEqual(renderedOffers({plan,Academy,AugmentAdvisor,CompFinder}).cards,[
+    ['avoid','Do not take Cybernetic Implants',"Attack Damage doesn't help this AP comp · Fits several comps"]
+  ]);
+
+  plan.augmentOffers.round = 1;
+  assert.equal(AugmentAdvisor.enter(plan,1,'DA_StandUnited'),true);
+  const result = AugmentAdvisor.compare(plan);
+  assert.deepEqual(verdicts(result),['avoid','take']);
+  assert.equal(result.message,'Take Stand United');
+  assert.equal(result.rows[0].phrase,early.phrase);
+});
+
+test('an Ability Power augment cannot be the pick for Yi Rengar even when Academy lists it', () => {
+  const {Academy, AugmentAdvisor, plan} = setup([caps,'','']);
+  const guide = {...rankReplay.guides.find(guide=>guide.title==='Yi Rengar'),mainAugment:{apiName:caps}};
+  plan.activeComp = {id:guide.id,guide};
+  Academy.useSnapshot({...Academy.snapshot,guides:[guide]});
+
+  const result = AugmentAdvisor.compare(plan);
+  assert.equal(result.rows[0].verdict,'avoid');
+  assert.equal(result.rows[0].phrase,"Ability Power doesn't help this AD comp");
+  assert.equal(result.best,undefined);
+});
+
+test('broader Academy backing follows a reason about the selected comp', () => {
+  const {Academy, AugmentAdvisor, plan} = setup([kingslayer,'','']);
+  const others = academy.guides.slice(0,3).map(guide=>({...guide,augments:[{apiName:kingslayer}]}));
+  Academy.useSnapshot({...Academy.snapshot,guides:[plan.activeComp.guide,...others]});
+  const [row] = AugmentAdvisor.compare(plan).rows;
+  assert.equal(row.verdict,'avoid');
+  assert.equal(row.phrase,'No clear fit for this comp · Fits several comps');
 });
 
 test('taking a named grant receives an outstanding target without spending components', () => {

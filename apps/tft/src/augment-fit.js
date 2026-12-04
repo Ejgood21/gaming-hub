@@ -3,6 +3,10 @@
 module.exports = function createAugmentFit({Academy, DATA, byId}) {
   const manaItems = new Set(['BlueBuff', 'SpearOfShojin', 'AdaptiveHelm', 'NashorsTooth', 'ProtectorsVow']);
   const leveling = /fast\s*(8|9|10)\b/i;
+  const attack = {type:'AD', stat:'Attack Damage', effect:/\battack damage\b/i, role:/^Attack\b/i, item:/^(?:DA_)?Deathblade$/};
+  const magic = {type:'AP', stat:'Ability Power', effect:/\bability power\b/i, role:/^Magic\b/i, item:/^(?:DA_)?(?:RabadonsDeathcap|ArchangelsStaff)$/};
+  const damageProfiles = [attack, magic];
+  const isDamageDealer = (unit, profile) => profile.role.test(unit.role) && !/\bTank\b/i.test(unit.role);
   const recommendation = (guide, id) => guide?.mainAugment?.apiName === id ? 'featured' :
     guide?.augments?.some(a => a.apiName === id) ? 'listed' : '';
 
@@ -20,7 +24,26 @@ module.exports = function createAugmentFit({Academy, DATA, byId}) {
         [{...champion,boardIndex:unit.boardIndex}] : [];
     });
     const planItems = [...new Set([...targets.map(t => t.item), ...placedItems])];
-    return {needed, plannedCarriers, planItems, style: `${guide?.style || ''} ${guide?.title || ''}`};
+    const mainId = guide?.mainChampion?.apiName;
+    const mainRole = champions.get(mainId)?.role || guide?.mainChampion?.role;
+    const mainItems = guide?.finalComp?.find(unit => unit.apiName === mainId)?.items || [];
+    const mainDamage = damageProfiles.find(profile => profile.role.test(mainRole));
+    // Older saved guides can outlast the champion catalog for their set.
+    const itemDamage = damageProfiles.filter(profile => mainItems.some(item => profile.item.test(item)));
+    const carrierDamage = damageProfiles.filter(profile => plannedCarriers.some(unit => isDamageDealer(unit, profile)));
+    const damage = mainDamage || (itemDamage.length === 1 ? itemDamage[0] :
+      carrierDamage.length === 1 ? carrierDamage[0] : undefined);
+    return {needed, plannedCarriers, planItems, damage, style: `${guide?.style || ''} ${guide?.title || ''}`};
+  }
+
+  function damageMismatch(augment, {damage}) {
+    if (!damage) return '';
+    // Read granted stats. A stat mentioned as a requirement is not a grant.
+    const grants = (augment.description || '').split(/\b(?:gains?|grants?|gives?|gets?|receives?)\s+/i).slice(1)
+      .map(clause => clause.split(/[!?;\n]|\.(?=\s|$)|\b(?:if|when(?:ever)?|unless|while)\b/i, 1)[0]).join(' ');
+    const benefits = damageProfiles.filter(profile => profile.effect.test(grants));
+    return benefits.length === 1 && benefits[0] !== damage ?
+      `${benefits[0].stat} doesn't help this ${damage.type} comp` : '';
   }
 
   function rule(augment, {needed, plannedCarriers, planItems, style}) {
@@ -66,8 +89,8 @@ module.exports = function createAugmentFit({Academy, DATA, byId}) {
     const eligible = plannedCarriers.filter(unit => (!cost||unit.cost===cost)&&(!backRow||unit.boardIndex>=21));
     const benefits = [
       [/\b(?:starting mana|mana regen|restore mana|gain \d+ mana)\b/i, unit => /Caster/i.test(unit.role), 'Mana helps the comp’s casters use their abilities'],
-      [/\bability power\b/i, unit => /Magic (?!Tank)/i.test(unit.role), 'Ability Power supports the comp’s magic damage dealers'],
-      [/\battack damage\b/i, unit => /Attack (?!Tank)/i.test(unit.role), 'Attack Damage supports the comp’s physical damage dealers'],
+      [magic.effect, unit => isDamageDealer(unit, magic), 'Ability Power supports the comp’s magic damage dealers'],
+      [attack.effect, unit => isDamageDealer(unit, attack), 'Attack Damage supports the comp’s physical damage dealers'],
       [/\battack speed\b/i, unit => /Marksman/i.test(unit.role), 'Attack Speed supports the comp’s marksmen'],
       [/\b(?:damage amp|critical strike)\b/i, unit => !/Tank/i.test(unit.role), 'Combat stats support the comp’s damage dealers'],
       [/\b(?:armor|magic resist|durability|max health)\b/i, unit => /Tank/i.test(unit.role), 'Defensive stats support the comp’s tanks']
@@ -78,6 +101,7 @@ module.exports = function createAugmentFit({Academy, DATA, byId}) {
 
   return {
     context,
+    damageMismatch,
     recommendation,
     hasRecommendations: guide => !!(guide?.mainAugment?.apiName || guide?.augments?.length),
     score(augment, guide, fitContext) {

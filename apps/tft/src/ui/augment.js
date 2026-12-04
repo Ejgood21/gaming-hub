@@ -53,10 +53,10 @@ const AugmentUI=(()=>{
       const r=comparison.rows.find(r=>r.slot===slot),awaiting=o.awaiting?.[slot],active=slot===activeSlot?'active-slot':'';
       if(!r)return `<article class="augment-offer empty-offer ${active}" ${id?'data-verdict="avoid"':''}><button data-offer-edit="${slot}"><span>${slot+1}</span>${awaiting?'Awaiting replacement':id?'Do not take unavailable offer':'Add offer '+(slot+1)}</button></article>`;
       const a=r.augment,reroll=comparison.rerolls.find(row=>row.slot===slot);
-      const reasons=r.reasons.map(x=>x.text).filter(text=>text!==r.phrase);
+      const reasons=r.reasons.map(x=>x.text).filter(text=>text!==r.phrase&&text!==r.fitLead);
       if(reroll)reasons[0]=reroll.reason;
       const phrase=r.fitComps?.length
-        ? esc(r.fitPrefix)+' '+r.fitComps.map(comp=>IconUI.championLabel(comp.title,comp.mainChampion?.apiName||comp.title)).join(' · ')
+        ? (r.fitLead?esc(r.fitLead)+' · ':'')+esc(r.fitPrefix)+' '+r.fitComps.map(comp=>IconUI.championLabel(comp.title,comp.mainChampion?.apiName||comp.title)).join(' · ')
         : esc(r.phrase);
       const rounds=(r.rounds||[]).map(round=>`<button class="quiet" data-offer-move="${round}" data-augment-id="${esc(id)}">Enter at ${AugmentAdvisor.stages[round]}</button>`).join('');
       return `<article class="augment-offer ${active}" data-verdict="${r.verdict}">

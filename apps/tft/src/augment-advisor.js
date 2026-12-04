@@ -14,6 +14,7 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
     radiant:'radiants', 'radiant item':'radiants', emblem:'emblems'
   };
   const completedTypes = new Set(['craftables','radiants','ornns','emblems']);
+  const sameComp = (left,right) => !!right&&((right.id&&left.id===right.id)||left.title===right.title);
 
   function endorsingComps(augment, options) {
     const ids=options.find(option=>option.ids.includes(augment.apiName))?.ids||[augment.apiName];
@@ -85,7 +86,8 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
       return matches?'No remaining matches for this offer.':'Limited evidence · No TFT Academy entry matches this name.';
     },
     context(plan){
-      const guide=Academy.currentGuide(plan),ranked=CompFinder.ranked(plan);
+      const guide=Academy.currentGuide(plan)||Academy.guide(plan)||plan.activeComp;
+      const ranked=CompFinder.ranked(plan);
       const routes=ranked.filter(r=>!r.blocked).slice(0,8);
       const primary=guide?ranked.find(r=>r.guide.id===guide.id):routes[0];
       const targets=guide&&plan.queue.length?plan.queue.filter(q=>!q.done):primary?.remaining||[];
@@ -98,10 +100,12 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
     evaluate(augment,ctx,round){
       const {guide,fitGuide,routes,ranked,held,fit,needs}=ctx;
       if(held.includes(augment.apiName))return {augment,reasons:[{text:'Already selected'}],invalid:true};
+      const mismatch=guide&&augmentFit.damageMismatch(augment,fit);
       if(!this.eligible(augment,round))return {
-        augment,reasons:[{text:this.roundNotice(augment,round)}],offRound:true,
+        augment,mismatch,reasons:[{text:this.roundNotice(augment,round)}],offRound:true,
         rounds:augment.stages.map(stage=>stages.indexOf(stage)).filter(index=>index>=0)
       };
+      if(mismatch)return {augment,mismatch,score:0,reasons:[{text:mismatch}]};
 
       const {apiName:id,description:text}=augment;
       const endorses=g=>augmentFit.recommendation(g,id);
@@ -111,7 +115,7 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
       const match=augmentFit.score(augment,matchedGuide,fit);
       const reasons=[{text:match.academy ?
         `Fits ${matchedGuide.title}` :
-        match.points?`Rules-based fit · ${match.text}${match.detail?' · '+match.detail:''}`:match.text}];
+        match.points?`${match.text}${match.detail?' · '+match.detail:''}`:match.text}];
       let score=match.points;
       if(/cannot choose your carousel/i.test(text)&&Object.values(needs).some(n=>n.count>0)){
         score-=3;reasons.push({text:'Gives up choosing the carousel components you need'});
@@ -125,20 +129,20 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
     compare(plan,offers=this.ensure(plan)){
       const ctx=this.context(plan),round=offers.round;
       const options=CompFinder.augmentOptions(stages[round]);
-      const selected=ctx.guide||plan.activeComp?.guide||plan.activeComp;
+      const selected=ctx.guide;
       const target=selected||ctx.fitGuide;
       const rows=offers.ids.flatMap((id,slot)=>{
         const augment=CompFinder.augment(id);
         if(!augment)return [];
         const endorsers=endorsingComps(augment,options);
         const comps=[...new Map(endorsers.filter(guide=>guide.title).map(guide=>[guide.title,guide])).values()];
-        const onlyOtherComp=comps.length===1&&!endorsers.some(guide=>(target?.id&&target.id===guide.id)||target?.title===guide.title);
+        const onlyOtherComp=comps.length===1&&!endorsers.some(guide=>sameComp(guide,target));
         return [{...this.evaluate(augment,ctx,round),slot,comps,onlyOtherComp,otherSelectedComp:!!(selected&&onlyOtherComp)}];
       });
       const valid=rows.filter(r=>!r.invalid&&!r.offRound).sort((a,b)=>
         Number(!!b.academy)-Number(!!a.academy)||b.score-a.score||a.slot-b.slot);
       const allEntered=offers.ids.every(Boolean)&&rows.length===offers.ids.length;
-      const best=valid.find(row=>!row.otherSelectedComp),rerolls=[];
+      const best=valid.find(row=>!row.mismatch&&!row.otherSelectedComp),rerolls=[];
       let action='enter',message='Enter your three offers';
       if(best?.academy){
         action='take';
@@ -146,7 +150,7 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
         if(best&&valid.length===rows.length){
           const alternatives=this.available(plan,offers).filter(a=>this.eligible(a,round))
             .map(a=>this.evaluate(a,ctx,round)).filter(r=>r.academy);
-          for(const row of valid.filter(r=>!r.contextual&&!r.otherSelectedComp)){
+          for(const row of valid.filter(r=>!r.mismatch&&!r.contextual&&!r.otherSelectedComp)){
             const example=alternatives.find(r=>r.augment.tier===row.augment.tier);
             if(example)rerolls.push({slot:row.slot,reason:`Same-rarity option · ${example.augment.name}`});
           }
@@ -154,7 +158,7 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
         if(rerolls.length){
           action='reroll';
           const names=rerolls.map(r=>rows.find(row=>row.slot===r.slot).augment.name);
-          message=names.length===1?`Reroll ${names[0]} if available`:'Reroll a blue offer if available';
+          message=names.length===1?`Reroll ${names[0]} if available`:'Reroll a marked offer if available';
         }else if(best?.contextual&&best.score>0){
           action='lean';
         }else{
@@ -168,22 +172,25 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
       }
       for(const row of rows){
         const top=row===best&&(action==='take'||action==='lean');
-        row.verdict=row.invalid||row.offRound||row.otherSelectedComp?'avoid':
+        row.verdict=row.invalid||row.offRound||row.mismatch||row.otherSelectedComp?'avoid':
           top?'take':
           rerolls.some(r=>r.slot===row.slot)?'reroll':
           row.academy||row.contextual?'decent':'avoid';
         row.verdictLine=verdictPrefixes[row.verdict]+row.augment.name;
-        row.phrase=row.offRound?`Wrong round — Academy lists it for ${row.augment.stages.join(' and ')}`:
+        row.phrase=row.mismatch||(row.offRound?`Wrong round — Academy lists it for ${row.augment.stages.join(' and ')}`:
           row.invalid?'Already taken':
-          row.verdict==='reroll'?'Reroll this one':'No clear fit';
-        if(row.invalid||row.offRound)continue;
-        const comps=row.comps.length?row.comps:
-          (row.academy||row.contextual)&&row.matchedGuide?.title?[row.matchedGuide]:[];
+          row.verdict==='reroll'?'Reroll this one':'No clear fit');
+        if(row.invalid||row.offRound&&!row.mismatch)continue;
+        const endorsers=row.mismatch?row.comps.filter(comp=>!sameComp(comp,selected)):row.comps;
+        const comps=endorsers.length?endorsers:row.contextual&&row.matchedGuide?.title?[row.matchedGuide]:[];
         if(!comps.length)continue;
-        row.fitPrefix=row.onlyOtherComp?'Only fits':row.comps.length||row.academy?'Fits':'Can help';
+        if(row.mismatch)row.fitLead=row.mismatch;
+        else if(selected&&endorsers.length&&!row.academy&&!row.contextual&&!row.onlyOtherComp)row.fitLead='No clear fit for this comp';
+        row.fitPrefix=row.onlyOtherComp&&!row.mismatch?'Only fits':endorsers.length?'Fits':'Can help';
         row.fitComps=comps.length<=2?comps:[];
-        row.phrase=row.fitPrefix+' '+(row.fitComps.map(comp=>comp.title).join(' · ')||'several comps');
-        if(row.comps.length||row.academy)row.reasons[0]={text:row.phrase};
+        const broaderFit=row.fitPrefix+' '+(row.fitComps.map(comp=>comp.title).join(' · ')||'several comps');
+        row.phrase=row.fitLead?`${row.fitLead} · ${broaderFit}`:broaderFit;
+        if(!row.mismatch&&!row.contextual&&endorsers.length)row.reasons[0]={text:row.phrase};
       }
       if(action==='take'||action==='lean')message=best.verdictLine;
       return {rows,best,action,message,rerolls,round};
