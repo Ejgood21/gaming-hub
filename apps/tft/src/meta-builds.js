@@ -5,6 +5,7 @@ const {decodeMetaSnapshot} = require('./snapshots');
 module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker, PivotPlanner, meta}) {
   const cache=new Map();
   const freshness=15*60000;
+  const compareReference=(a,b)=>'SA'.indexOf(a.tier)-'SA'.indexOf(b.tier)||b.score-a.score||b.games-a.games;
   const key=entry=>JSON.stringify([entry.unit,entry.set,entry.patch]);
   const remember=(entry,source)=>{
     const id=key(entry),prior=cache.get(id);
@@ -77,7 +78,7 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
       if(!this.isCurrentSet(data)||data.unit!==this.champion(name)?.apiName)return [];
       const seen=new Set();
       return data.builds.filter(b=>['S','A'].includes(b.tier))
-        .sort((a,b)=>'SA'.indexOf(a.tier)-'SA'.indexOf(b.tier)||b.score-a.score||b.games-a.games)
+        .sort(compareReference)
         .flatMap(b=>{
           const ids=b.items.map(id=>Academy.itemMap.get(id));
           if(ids.some(id=>!byId[id]))return [];
@@ -87,7 +88,19 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
           return [{...b,ids,stalePatch:!this.isCompatible(data)}];
         });
     },
-    champion(name){return name&&Academy.snapshot.champions.find(c=>Academy.normalizeName(c.name)===Academy.normalizeName(name));},
+    bestHolder(units,item){
+      return units.flatMap(unit=>{
+        const data=this.dataFor({champion:unit});
+        if(!data)return [];
+        const build=this.referenceBuilds(unit,data).find(b=>b.ids.includes(item));
+        return build?[{unit,build}]:[];
+      }).sort((a,b)=>compareReference(a.build,b.build))[0];
+    },
+    champion(name){
+      if(!name)return;
+      return Academy.snapshot.champions.find(c=>c.apiName===name)||
+        Academy.snapshot.champions.find(c=>Academy.normalizeName(c.name)===Academy.normalizeName(name));
+    },
     unitPage(name){
       const apiName=this.champion(name)?.apiName;
       // MetaTFT's unit pages omit the DA_ prefix used by its stats API.

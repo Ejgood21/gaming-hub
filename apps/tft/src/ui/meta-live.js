@@ -10,7 +10,7 @@
   const status=document.createElement('span');status.id='meta-status';status.className='meta-status';document.querySelector('.academy-bar').append(status);
   const statusLink='<a href="https://www.metatft.com/units" target="_blank" rel="noopener noreferrer">MetaTFT supplement</a>';
   function connection(unit){
-    const info=connections.get(unit),cached=MetaBuilds.find(Academy.snapshot.champions.find(c=>c.apiName===unit)?.name,true);
+    const info=connections.get(unit),cached=MetaBuilds.find(unit,true);
     const live=MetaBuilds.isCompatible(cached?.entry);
     return {...info,unit,source:cached?.source==='live'&&!live?'saved':cached?.source||'unavailable'};
   }
@@ -69,7 +69,7 @@
     const id=unit.apiName,now=Date.now(),info=connections.get(id)||{};
     const {set,patch}=Academy.snapshot,revision=Academy.revision,requestKey=JSON.stringify([id,revision]);
     if(pending.has(requestKey)||now-(attempted.get(requestKey)||0)<(info.error?5*60000:freshness))return;
-    const cached=MetaBuilds.dataFor({champion:unit.name});
+    const cached=MetaBuilds.dataFor({champion:id});
     if(cached&&now-Number(cached.fetchedAt||0)<freshness){
       if(info.revision!==revision)mark(id,{revision,phase:'idle',error:''});
       return;
@@ -87,7 +87,7 @@
       const result=await fetchMetaTFT(id,{fetchJSON:fetch});
       if(revision!==Academy.revision)return;
       const data=MetaBuilds.compact(result.overall,result.items,result.patch);
-      if(data.set!=='TFTSet'+set||(!data.builds.length&&!data.noBuildsRecorded))throw Error('Stats unavailable for this set');
+      if(data.set!=='TFTSet'+set)throw Error('Stats unavailable for this set');
       if(data.patch!==patch)throw Error(`Stale patch ${data.patch} (Academy ${patch})`);
       data.fetchedAt=Date.now();MetaBuilds.cache(data,'live');mark(id,{error:''});
       try{localStorage.setItem(key,JSON.stringify(MetaBuilds.cached()));}catch{}
