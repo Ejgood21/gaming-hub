@@ -103,9 +103,12 @@ async function checkUnitPageLinks(page, champion, url, {inline=false}={}) {
 
 async function replayInlinePivotLink() {
   const page = await newPage(390);
-  await page.addInitScript(()=>localStorage.setItem('carousel-tracker-v1',JSON.stringify({
-    queue:[{item:'Deathblade',champion:'Alune'}],owned:{NeedlesslyLargeRod:1,SparringGloves:1},pins:[]
-  })));
+  await page.addInitScript(appOrigin=>{
+    if (location.origin!==appOrigin) return;
+    localStorage.setItem('carousel-tracker-v1',JSON.stringify({
+      queue:[{item:'Deathblade',champion:'Alune'}],owned:{NeedlesslyLargeRod:1,SparringGloves:1},pins:[]
+    }));
+  },origin);
   const stats = liveFixture({allowOtherUnits:true});
   await routeFixture(page,async url=>{
     const response = await stats(url);
@@ -567,7 +570,8 @@ async function replayLive() {
       const summary = page.locator('#reference-data-summary');
       await summary.getByText(/^[1-9]\d* builds · live$/).waitFor({timeout:25000});
       const count = Number.parseInt(await summary.innerText(),10);
-      assert.match(await page.locator('#reference-date').textContent(),new RegExp(`Patch ${patch.replace('.', '\\.')}$`));
+      const date = await page.locator('#reference-date').textContent();
+      assert.ok(date.endsWith(`Patch ${patch}`),date);
       const tiers = await page.locator('#reference-results .build-tier').allTextContents();
       assert.equal(tiers.length,count);
       assert.ok(tiers.every(tier=>tier==='S'||tier==='A'));
@@ -583,9 +587,9 @@ async function replayLive() {
 try {
   if (process.argv.includes('--live')) await replayLive();
   else {
+    await replayInlinePivotLink();
     await replayFixtures();
     await replayAugmentFixtures();
-    await replayInlinePivotLink();
   }
 } catch (error) {
   if(errors.length)console.error(errors);
