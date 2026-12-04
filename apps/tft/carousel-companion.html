@@ -1845,6 +1845,12 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
         });
     },
     champion(name){return name&&Academy.snapshot.champions.find(c=>Academy.normalizeName(c.name)===Academy.normalizeName(name));},
+    unitPage(name){
+      const apiName=this.champion(name)?.apiName;
+      // MetaTFT's unit pages omit the DA_ prefix used by its stats API.
+      const path=apiName?'/'+encodeURIComponent(apiName.replace(/^DA_/,'')):'';
+      return `https://www.metatft.com/units${path}?set=TFTSet${Academy.snapshot.set}`;
+    },
     equipment(plan){return Academy.equipment(plan);},
     fits(build,items){const remaining=[...build];for(const id of items){const at=remaining.indexOf(id);if(at<0)return false;remaining.splice(at,1);}return true;},
     ranked(plan,uid,snapshot,{craftableOnly=false,strongOnly=false}={}){
@@ -3224,7 +3230,7 @@ const AcademyUI=(() => {
       const choice=MetaBuilds.suggest(state,uid,data);if(!choice)continue;
       const el=document.createElement('div');el.className='inline-pivot';
       const context=choice.source==='meta'?'<span class="pivot-build-context" aria-label="Ranked build: '+esc(choice.build.map(id=>byId[id].name).join(', '))+'">'+choice.build.map(id=>icon(id)).join('')+'</span>':'';
-      const source=choice.source==='meta'?`<a href="https://www.metatft.com/units/${encodeURIComponent(q.champion)}" target="_blank" rel="noopener noreferrer">MetaTFT <b>${choice.tier}</b> build${choice.rankFilter==='ALL'?' · all ranks':''}</a>`:'<span>Similar item</span>';
+      const source=choice.source==='meta'?`<a href="${esc(MetaBuilds.unitPage(q.champion))}" target="_blank" rel="noopener noreferrer">MetaTFT <b>${choice.tier}</b> build${choice.rankFilter==='ALL'?' · all ranks':''}</a>`:'<span>Similar item</span>';
       el.innerHTML=`<div class="inline-pivot-label">Build instead <span class="pivot-source">${source}${context}</span></div><button class="inline-pivot-build" data-ready-pivot="${esc(choice.item.id)}" data-queue-uid="${esc(uid)}" aria-label="Build ${esc(choice.item.name)} instead of ${esc(byId[q.item].name)}${q.champion?' for '+esc(q.champion):''}">${icon(choice.item.id)}<strong>${esc(choice.item.name)}</strong><span class="inline-pivot-recipe">${choice.item.recipe.map(id=>icon(id)).join('<span>+</span>')}</span><span class="inline-build-label">Build</span></button>`;
       card.append(el);
     }
@@ -3367,7 +3373,7 @@ const AcademyUI=(() => {
   document.getElementById('reference-equipped').addEventListener('change',e=>{matchEquipped=e.target.checked;drawReference();});
   document.getElementById('reference-results').addEventListener('click',e=>{const b=e.target.closest('[data-reference-filter]');if(b){itemFilter=b.dataset.referenceFilter;drawReference();}});
   document.getElementById('reference-site').addEventListener('click',()=>{
-    MetaReference.openPage('https://www.metatft.com/units/'+encodeURIComponent(selected),selected+' · MetaTFT',IconUI.champion(selected));
+    MetaReference.openPage(MetaBuilds.unitPage(selected),selected+' · MetaTFT',IconUI.champion(selected));
   });
   site.addEventListener('close',()=>document.getElementById('meta-frame').removeAttribute('src'));
   reference.addEventListener('close',()=>{champPicker.close();itemPicker.close();if(opener){opener.setAttribute('aria-expanded','false');if(opener.isConnected)opener.focus();}});
@@ -3711,7 +3717,7 @@ const DecisionUI = (()=>{
       const first=DecisionPlanner.pending(state,action.choice.champion)[0];if(!first)continue;
       const card=[...document.querySelectorAll('#queue .qcard')].find(el=>el.querySelector('[data-action="remove"]')?.dataset.id===first.uid);if(!card)continue;
       const box=document.createElement('div');box.className='inline-pivot decision-pivot';
-      box.innerHTML=`<span>Another build for ${IconUI.championLabel(action.choice.champion)}</span><div>${action.crafts.map(compactItem).join('')}</div><button data-batch-champion="${esc(action.choice.champion)}">Build this alternative</button>`;card.append(box);
+      box.innerHTML=`<span>Another build for ${IconUI.championLabel(action.choice.champion)}</span><span class="inline-pivot-label"><a href="${esc(MetaBuilds.unitPage(action.choice.champion))}" target="_blank" rel="noopener noreferrer">MetaTFT <b>${action.choice.tier}</b> build</a></span><div>${action.crafts.map(compactItem).join('')}</div><button data-batch-champion="${esc(action.choice.champion)}">Build this alternative</button>`;card.append(box);
     }
   }
   function carouselIcon(target){

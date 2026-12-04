@@ -75,6 +75,54 @@ async function routeFixture(page, respond, {withYiFlickerblade=false}={}) {
   await stubRemoteImages(page);
 }
 
+async function checkUnitPageLinks(page, champion, url, {inline=false}={}) {
+  const heading = `${champion} TFT Builds, Items and Stats`;
+  // Replay the website navigation independently of the live stats API.
+  await page.context().route('https://www.metatft.com/units/**',route=>route.fulfill({
+    contentType:'text/html',
+    body:`<h1>${route.request().url()===url?heading:'Invalid Unit Selected'}</h1>`
+  }));
+  const checkNewTab = async link => {
+    assert.equal(await link.getAttribute('href'),url);
+    const [tab] = await Promise.all([page.waitForEvent('popup'),link.click()]);
+    await tab.getByRole('heading',{name:heading,exact:true}).waitFor();
+    assert.equal(tab.url(),url);
+    await tab.close();
+  };
+
+  await page.locator('#reference-site').click();
+  const frame = page.locator('#meta-frame');
+  assert.equal(await frame.getAttribute('src'),url);
+  await frame.contentFrame().getByRole('heading',{name:heading,exact:true}).waitFor();
+  await checkNewTab(page.getByRole('link',{name:/Open in new tab/}));
+  await page.getByRole('button',{name:'Close MetaTFT page',exact:true}).click();
+  await page.getByRole('button',{name:'Close builds',exact:true}).click();
+
+  if (inline) await checkNewTab(page.locator('.inline-pivot').getByRole('link',{name:/MetaTFT [SA] build/}));
+}
+
+async function replayInlinePivotLink() {
+  const page = await newPage(390);
+  await page.addInitScript(()=>localStorage.setItem('carousel-tracker-v1',JSON.stringify({
+    queue:[{item:'Deathblade',champion:'Alune'}],owned:{NeedlesslyLargeRod:1,SparringGloves:1},pins:[]
+  })));
+  const stats = liveFixture({allowOtherUnits:true});
+  await routeFixture(page,async url=>{
+    const response = await stats(url);
+    if (!url.pathname.endsWith('/unit_detail_items') || url.searchParams.get('unit')!=='DA_18_Alune') return response;
+    const data = await response.json();
+    data.builds[0].places = data.builds[0].places.map(count=>count*2);
+    return {...response,json:async()=>data};
+  });
+  await page.goto(origin);
+  await page.getByRole('button',{name:'Alune S/A builds',exact:true}).click();
+  await page.locator('#reference-data-summary').getByText('1 builds · live',{exact:true}).waitFor();
+  await checkUnitPageLinks(page,'Alune','https://www.metatft.com/units/18_Alune?set=TFTSet18',{inline:true});
+  assert.deepEqual(errors,[]);
+  console.log('Fixture replay passed for the MetaTFT iframe, new-tab link, and inline pivot link.');
+  await page.close();
+}
+
 async function replayFixtures() {
   const page = await newPage(390);
   await routeFixture(page,url=>fixture(url));
@@ -508,6 +556,24 @@ async function replayLive() {
     assert.equal(plan.activeComp.code,teamCode);
     assert.equal(plan.activeComp.patch,patch);
     assert.ok(plan.queue.length>0);
+
+    if (set===19 && champions.some(unit=>unit.apiName==='DA_19_Ahri')) {
+      await page.locator('#queue [data-champion-builds]').first().click();
+      if (await page.locator('#reference-champion').inputValue()!=='Ahri') {
+        await page.getByRole('button',{name:'Champion',exact:true}).click();
+        await page.getByRole('searchbox',{name:'Search champion',exact:true}).fill('Ahri');
+        await page.locator('#reference-champion-choices [data-option-value="Ahri"]').click();
+      }
+      const summary = page.locator('#reference-data-summary');
+      await summary.getByText(/^[1-9]\d* builds · live$/).waitFor({timeout:25000});
+      const count = Number.parseInt(await summary.innerText(),10);
+      assert.match(await page.locator('#reference-date').textContent(),new RegExp(`Patch ${patch.replace('.', '\\.')}$`));
+      const tiers = await page.locator('#reference-results .build-tier').allTextContents();
+      assert.equal(tiers.length,count);
+      assert.ok(tiers.every(tier=>tier==='S'||tier==='A'));
+      await checkUnitPageLinks(page,'Ahri','https://www.metatft.com/units/19_Ahri?set=TFTSet19');
+      console.log(`${width} × 844 · Ahri · ${count} live S/A builds · Patch ${patch} · MetaTFT link replay passed`);
+    }
     await page.close();
     assert.deepEqual(errors,[]);
     console.log(`${width} × 844 · Live Set ${set} Patch ${patch} · ${guides.length} Academy comps matched · ${guide.title} imported · zero console errors`);
@@ -519,6 +585,7 @@ try {
   else {
     await replayFixtures();
     await replayAugmentFixtures();
+    await replayInlinePivotLink();
   }
 } catch (error) {
   if(errors.length)console.error(errors);

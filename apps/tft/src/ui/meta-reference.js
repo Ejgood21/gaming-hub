@@ -56,7 +56,7 @@
   document.getElementById('reference-equipped').addEventListener('change',e=>{matchEquipped=e.target.checked;drawReference();});
   document.getElementById('reference-results').addEventListener('click',e=>{const b=e.target.closest('[data-reference-filter]');if(b){itemFilter=b.dataset.referenceFilter;drawReference();}});
   document.getElementById('reference-site').addEventListener('click',()=>{
-    MetaReference.openPage('https://www.metatft.com/units/'+encodeURIComponent(selected),selected+' · MetaTFT',IconUI.champion(selected));
+    MetaReference.openPage(MetaBuilds.unitPage(selected),selected+' · MetaTFT',IconUI.champion(selected));
   });
   site.addEventListener('close',()=>document.getElementById('meta-frame').removeAttribute('src'));
   reference.addEventListener('close',()=>{champPicker.close();itemPicker.close();if(opener){opener.setAttribute('aria-expanded','false');if(opener.isConnected)opener.focus();}});

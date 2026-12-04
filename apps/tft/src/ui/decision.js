@@ -32,7 +32,7 @@ const DecisionUI = (()=>{
       const first=DecisionPlanner.pending(state,action.choice.champion)[0];if(!first)continue;
       const card=[...document.querySelectorAll('#queue .qcard')].find(el=>el.querySelector('[data-action="remove"]')?.dataset.id===first.uid);if(!card)continue;
       const box=document.createElement('div');box.className='inline-pivot decision-pivot';
-      box.innerHTML=`<span>Another build for ${IconUI.championLabel(action.choice.champion)}</span><div>${action.crafts.map(compactItem).join('')}</div><button data-batch-champion="${esc(action.choice.champion)}">Build this alternative</button>`;card.append(box);
+      box.innerHTML=`<span>Another build for ${IconUI.championLabel(action.choice.champion)}</span><span class="inline-pivot-label"><a href="${esc(MetaBuilds.unitPage(action.choice.champion))}" target="_blank" rel="noopener noreferrer">MetaTFT <b>${action.choice.tier}</b> build</a></span><div>${action.crafts.map(compactItem).join('')}</div><button data-batch-champion="${esc(action.choice.champion)}">Build this alternative</button>`;card.append(box);
     }
   }
   function carouselIcon(target){

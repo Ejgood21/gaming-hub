@@ -86,6 +86,12 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
         });
     },
     champion(name){return name&&Academy.snapshot.champions.find(c=>Academy.normalizeName(c.name)===Academy.normalizeName(name));},
+    unitPage(name){
+      const apiName=this.champion(name)?.apiName;
+      // MetaTFT's unit pages omit the DA_ prefix used by its stats API.
+      const path=apiName?'/'+encodeURIComponent(apiName.replace(/^DA_/,'')):'';
+      return `https://www.metatft.com/units${path}?set=TFTSet${Academy.snapshot.set}`;
+    },
     equipment(plan){return Academy.equipment(plan);},
     fits(build,items){const remaining=[...build];for(const id of items){const at=remaining.indexOf(id);if(at<0)return false;remaining.splice(at,1);}return true;},
     ranked(plan,uid,snapshot,{craftableOnly=false,strongOnly=false}={}){
