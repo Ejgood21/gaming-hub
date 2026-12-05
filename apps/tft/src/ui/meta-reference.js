@@ -38,22 +38,23 @@
   }
   function drawReference(){
     const data=MetaBuilds.find(selected,true)?.entry,builds=MetaBuilds.referenceBuilds(selected,data);
+    const current=MetaBuilds.isCompatible(data),noBuildsRecorded=current&&data.noBuildsRecorded===true;
     const ids=[...new Set(builds.flatMap(b=>b.ids))].sort((a,b)=>byId[a].name.localeCompare(byId[b].name));
     itemSelect.innerHTML='<option value="">Any item</option>'+ids.map(id=>`<option value="${esc(id)}">${esc(byId[id].name)}</option>`).join('');
     if(itemFilter&&!ids.includes(itemFilter))ids.push(itemFilter);itemSelect.value=itemFilter;itemPicker.refresh();
     const holders=MetaBuilds.equipment(state),equipped=state.queue.filter(q=>q.done&&Academy.normalizeName(holders.get(q.uid)||'')===Academy.normalizeName(selected)).map(q=>q.item);
-    const intents=MetaBuilds.isCompatible(data)?DecisionPlanner.commitments(state,selected):[];
+    const intents=current?DecisionPlanner.commitments(state,selected):[];
     const filtered=builds.filter(b=>{
       const remaining=DecisionPlanner.subtract(b.ids,equipped);
       return (!itemFilter||b.ids.includes(itemFilter))&&(!matchEquipped||remaining!==null)&&
         MetaBuilds.fits(remaining||[],intents);
     });
-    document.getElementById('reference-date').textContent=MetaBuilds.isCurrentSet(data)?`${filtered.length} builds · ${data.rankFilter==='ALL'?'All ranks':'Platinum+'} · Patch ${data.patch||'?'}${MetaBuilds.isCompatible(data)?'':' · saved data'}`:'No rankings available for this champion in the loaded set.';
+    document.getElementById('reference-date').textContent=MetaBuilds.isCurrentSet(data)?`${filtered.length} builds · ${data.rankFilter==='ALL'?'All ranks':'Platinum+'} · Patch ${data.patch||'?'}${current?'':' · saved data'}`:'No rankings available for this champion in the loaded set.';
     const connection=MetaBuilds.connection(selected);
     if(holderView.hidden)title.innerHTML=IconUI.champion(selected)+'<span>'+esc(selected)+' <small>MetaTFT · S/A builds</small></span>';
-    document.getElementById('reference-data-summary').textContent=`${filtered.length} builds · ${connection.source}${data&&!MetaBuilds.isCompatible(data)?' · saved data':''}${connection.error?' · refresh unavailable':''}`;
+    document.getElementById('reference-data-summary').textContent=`${filtered.length} builds · ${connection.source}${data&&!current?' · saved data':''}${connection.error?' · refresh unavailable':''}`;
     document.getElementById('reference-owned').innerHTML=equipped.length?'<span>Equipped</span>'+equipped.map(id=>`<span class="equipped-chip" title="${esc(byId[id].name)}">${icon(id)}<b>✓</b></span>`).join(''):'<span>No completed items assigned to this champion</span>';
-    document.getElementById('reference-pivot').disabled=!MetaBuilds.isCompatible(data);
+    document.getElementById('reference-pivot').disabled=!current||noBuildsRecorded;
     document.getElementById('reference-clear').disabled=!itemFilter;
     document.getElementById('reference-results').innerHTML=filtered.map(b=>{
       const copies=[...equipped];
@@ -61,7 +62,9 @@
         return `<button class="build-item ${owned?'equipped':''} ${itemFilter===id?'filter-selected':''}" data-reference-filter="${esc(id)}" title="${esc(byId[id].name)}${owned?' · completed on '+esc(selected):' · not completed on '+esc(selected)} · click to filter" aria-label="${esc(byId[id].name)}${owned?', completed on '+esc(selected):', not completed on '+esc(selected)}. Filter builds containing this item">${icon(id)}${owned?'<b class="equipped-check">✓</b>':''}<span class="build-item-name">${esc(byId[id].name)}</span></button>`;
       }).join('');
       return `<article class="reference-build"><div class="reference-items">${cells}</div><b class="build-tier tier-${b.tier}">${b.tier}</b><span class="build-average">${Number(b.avg).toFixed(2)}</span><span class="build-games">${Number(b.games).toLocaleString()}</span></article>`;
-    }).join('')||'<div class="reference-empty">No matching S/A builds.<br>Clear the item filter or turn off “Match completed items”. The live page may have newer data.</div>';
+    }).join('')||(noBuildsRecorded
+      ?`<div class="reference-empty">No S/A builds recorded for ${esc(selected)} on MetaTFT yet this patch.</div>`
+      :'<div class="reference-empty">No matching S/A builds.<br>Clear the item filter or turn off “Match completed items”. The live page may have newer data.</div>');
     document.getElementById('reference-site').innerHTML=IconUI.champion(selected)+'<span>MetaTFT page ↗</span>';
   }
 

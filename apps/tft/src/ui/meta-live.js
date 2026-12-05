@@ -16,7 +16,9 @@
   }
   MetaBuilds.connection=name=>connection(MetaBuilds.champion(name)?.apiName);
   MetaBuilds.pivotNotice=name=>{
-    if(!name||MetaBuilds.dataFor({champion:name}))return '';
+    if(!name)return '';
+    const data=MetaBuilds.dataFor({champion:name});
+    if(data)return data.noBuildsRecorded?'Academy baseline · No MetaTFT builds recorded this patch':'';
     const {revision,phase}=MetaBuilds.connection(name);
     return Academy.live&&revision===Academy.revision&&phase!=='idle'
       ?'Academy baseline — checking MetaTFT champion data'

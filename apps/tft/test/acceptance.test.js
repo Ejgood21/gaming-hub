@@ -743,6 +743,37 @@ test('live success adopts a matching 18.3b source and current MetaTFT builds', a
   assert.equal(m.CompFinder.recommendations(input).rows[0].guide.id, infernoId);
 });
 
+test('a verified empty MetaTFT response supersedes saved builds and can be refreshed', async () => {
+  const m = createModel({academy, meta, core, requireLive:true});
+  const {MetaBuilds} = m;
+  assert.ok(MetaBuilds.referenceBuilds('Ashe').length > 0);
+  const result = await refreshLiveData(m, {fetchJSON:liveFixture({emptyUnits:['DA_18_Ashe']})});
+  assert.equal(result.updated,true,result.notice);
+  const empty = MetaBuilds.find('Ashe');
+  assert.equal(empty.source,'live');
+  assert.equal(empty.entry.patch,'18.3b');
+  assert.equal(empty.entry.noBuildsRecorded,true);
+  assert.deepEqual(empty.entry.builds,[]);
+  assert.deepEqual(MetaBuilds.referenceBuilds('Ashe'),[]);
+  assert.ok(MetaBuilds.cached().includes(empty.entry));
+
+  const refreshed = await refreshLiveData(m, {fetchJSON:liveFixture()});
+  assert.equal(refreshed.updated,true,refreshed.notice);
+  assert.ok(MetaBuilds.referenceBuilds('Ashe').length > 0);
+});
+
+test('nonempty MetaTFT results still require matching build patch metadata', async () => {
+  const m = createModel({academy, meta, core, requireLive:true});
+  const fixture = liveFixture();
+  const result = await refreshLiveData(m, {fetchJSON:async url=>{
+    const response = await fixture(url);
+    if (!new URL(url).pathname.endsWith('/unit_detail_items')) return response;
+    const data = await response.json();
+    return {...response,json:async()=>({...data,build_games:[]})};
+  }});
+  assert.deepEqual(result,{updated:false,notice:'MetaTFT returned inconsistent current patch data'});
+});
+
 test('best holder ranks exact S/A item matches across the roster by tier, score, and games', () => {
   const {Academy, MetaBuilds} = createModel({academy, meta, core, requireLive:true});
   Academy.live = true;
