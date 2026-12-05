@@ -1,7 +1,8 @@
 const KEY='carousel-tracker-v1';
+const META_CACHE_KEY='carousel-metatft-v2';
 const components=componentOrder.map(id=>byId[id]);
 const shortNames={BFSword:'B.F. Sword',RecurveBow:'Bow',NeedlesslyLargeRod:'Rod',TearOfTheGoddess:'Tear',ChainVest:'Vest',NegatronCloak:'Cloak',GiantsBelt:'Belt',SparringGloves:'Gloves',Spatula:'Spatula',FryingPan:'Pan'};
-let state={queue:[],owned:{},pins:[]},history=[],storageOK=true;
+let state=OfflineTracker.newGame(),history=[],storageOK=true;
 try {const saved=JSON.parse(localStorage.getItem(KEY));if(saved)state=OfflineTracker.cleanState(saved);} catch(e){storageOK=false;}
 LootTracker.ensure(state);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -14,20 +15,7 @@ const componentRail=`<aside class="component-rail panel" aria-label="Component b
   </button>
   <div id="bench" class="benchgrid"></div>
 </aside>`;
-document.getElementById('app').innerHTML=`<header class="topbar"><div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 2 29 9v14l-13 7L3 23V9Z" stroke="currentColor" stroke-width="1.8"/><path d="m16 8 7 4v8l-7 4-7-4v-8Z" stroke="currentColor" stroke-width="1.8"/></svg><div><h1 id="app-title">Carousel</h1><div id="comp-fit" hidden></div></div></div><div class="topright"><button data-action="help" class="helpbutton">How it works</button></div></header><main class="wrap"><div class="pagehead"><div class="actions"><button data-action="undo" id="undo" class="quiet" disabled>↶ Undo</button><button data-action="reset" class="quiet">New game</button></div></div><div id="storage-warning"></div><div class="climb-layout"><div class="climb-plan"><div id="next-build" hidden></div><div class="workspace"><section class="centercol" aria-labelledby="queue-title"><div class="queuehead"><div><h2 id="queue-title">Build Queue</h2></div></div><div id="queue"></div><div id="completed"></div></section><aside class="rightcol panel shopping" aria-labelledby="shopping-title"><div class="panelhead"><h2 id="shopping-title">Carousel priorities</h2></div><p class="shoppingintro">The components your builds still need.</p><div id="shopping" class="shoppinglist"></div><div class="shoppingfoot">Got one = carousel · ★ Pin to put first</div></aside></div></div>${componentRail}</div><footer class="footer"><span id="saved">Saved in this browser</span><span>Recipes · Patch ${esc(DATA.patch)} · <a href="https://tftacademy.com/api/assets/items?set=${DATA.set}" target="_blank" rel="noopener">${esc(DATA.source)}</a></span></footer></main><div class="toast" id="toast" role="status" aria-live="polite"></div><dialog id="help" aria-labelledby="help-title">
-  <h2 id="help-title">How it works</h2>
-  <ul>
-    <li>Add loose components on the bench. Use <b>Got one</b> for a component you picked up from the carousel.</li>
-    <li>Use <b>Mark made</b> after building a queued item, or <b>Record received item</b> for a completed item you picked up.</li>
-    <li>Use <b>Paste a comp</b> to load a TFT Academy team code.</li>
-    <li>Use <b>New game</b> to clear your tracker for the next match.</li>
-  </ul>
-  <p id="queue-drag-help">Drag the grip to reorder. With a keyboard, press Space, use the arrows, then press Enter to drop or Escape to cancel.</p>
-  <p>Use 1–8 to add components or anvil offers, Shift + number to remove them, and Ctrl/Cmd + Z to undo.</p>
-  <p>Plans and recipes come from TFT Academy, with item builds from MetaTFT.</p>
-  <p>Item assets belong to Riot Games. This companion is not endorsed by Riot Games.</p>
-  <div class="dialogactions"><button data-action="close-help" class="primary">Got it</button></div>
-</dialog>`;
+document.getElementById('app').innerHTML=`<header class="topbar"><div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 2 29 9v14l-13 7L3 23V9Z" stroke="currentColor" stroke-width="1.8"/><path d="m16 8 7 4v8l-7 4-7-4v-8Z" stroke="currentColor" stroke-width="1.8"/></svg><div><h1 id="app-title">Carousel</h1><div id="comp-fit" hidden></div></div></div><div class="topright"><div class="actions"><button data-action="undo" id="undo" class="quiet" disabled>↶ Undo</button><div class="game-actions"><button id="paste-comp" type="button" class="quiet" aria-haspopup="dialog">Paste a comp</button><button data-action="reset" class="quiet">New game</button></div></div></div></header><main class="wrap"><div id="storage-warning"></div><div class="climb-layout"><div class="climb-plan"><div id="next-build" hidden></div><div class="workspace"><section class="centercol" aria-labelledby="queue-title"><div class="queuehead"><div><h2 id="queue-title">Build Queue</h2></div></div><p id="queue-drag-help" class="visuallyhidden">Press Space to move, use the arrow keys to reorder, then press Enter to drop or Escape to cancel.</p><div id="queue"></div><div id="completed"></div></section><aside class="rightcol panel shopping" aria-labelledby="shopping-title"><div class="panelhead"><h2 id="shopping-title">Carousel priorities</h2></div><p class="shoppingintro">The components your builds still need.</p><div id="shopping" class="shoppinglist"></div><div class="shoppingfoot">Got one = carousel · ★ Pin to put first</div></aside></div></div>${componentRail}</div><footer class="footer"><span id="saved">Saved in this browser</span><span>Recipes · Patch ${esc(DATA.patch)} · <a href="https://tftacademy.com/api/assets/items?set=${DATA.set}" target="_blank" rel="noopener">${esc(DATA.source)}</a></span></footer></main><div class="toast" id="toast" role="status" aria-live="polite"></div>`;
 const componentToggle=document.getElementById('component-toggle');
 componentToggle.addEventListener('click',()=>{
  componentToggle.setAttribute('aria-expanded',String(componentToggle.getAttribute('aria-expanded')==='false'));
@@ -45,7 +33,7 @@ function render(){
  }else{
    nextBuild.innerHTML='<span class="next-build-label">Next item</span><strong>Queue complete</strong>';
  }
- document.getElementById('queue').innerHTML=a.rows.map((q,n)=>{const i=byId[q.item],ready=i.recipe.length===2&&q.slots.every(c=>c.have);return `<article class="qcard" data-queue-uid="${q.uid}" aria-label="${esc(i.name)} · ${esc(q.champion||'Unassigned')}"><div class="qtop"><button class="queue-grip" aria-label="Reorder ${esc(i.name)}" aria-describedby="queue-drag-help" aria-pressed="false" data-focus="drag-${q.uid}">⠿</button>${icon(i.id)}<div class="itemtitle"><h3>${esc(i.name)}</h3>${q.champion?`<small class="item-owner">For ${q.earlyChampion&&q.earlyChampion!==q.champion?`${IconUI.championLabel(q.earlyChampion)} → `:''}${IconUI.championLabel(q.champion)}</small>`:'<small class="item-owner">Unassigned</small>'}</div><div class="recipe">${q.slots.map((c,idx)=>`${idx?'<span class="plus">+</span>':''}${c.have?`<span class="componentpill have" title="${esc(byId[c.id].name)} ready">${icon(c.id)}<span aria-hidden="true">✓</span></span>`:`<button class="componentpill" data-action="gain" data-id="${c.id}" data-focus="slot-${q.uid}-${idx}" aria-label="Record one ${esc(byId[c.id].name)} received">${icon(c.id)}<span aria-hidden="true">+</span></button>`}`).join('')}</div>${btn('remove',q.uid,`Remove ${i.name}`,'×','remove')}</div><div class="qbottom">${btn('make',q.uid,i.special?`Record ${i.name} received; no components used`:`Mark ${i.name} made`,i.special?'✓ Received':ready?'✓ Ready · Mark made':'✓ Mark made',`make ${ready?'ready':''}`)}</div></article>`;}).join('')||`<div class="empty"><div class="emptyicon" aria-hidden="true">${done.length?'✓':'+'}</div><h3>${done.length?'Every build, checked off.':'No items queued yet'}</h3><p>${done.length?'Your completed items are tracked above.':'Choose a comp in Explore builds or paste an Academy team code.'}</p></div>`;
+ document.getElementById('queue').innerHTML=a.rows.map(q=>{const i=byId[q.item];return `<article class="qcard" data-queue-uid="${q.uid}" aria-label="${esc(i.name)} · ${esc(q.champion||'Unassigned')}"><div class="qtop"><button class="queue-grip" aria-label="Reorder ${esc(i.name)}" aria-describedby="queue-drag-help" aria-pressed="false" data-focus="drag-${q.uid}">⠿</button>${icon(i.id)}<div class="itemtitle"><h3>${esc(i.name)}</h3>${q.champion?`<small class="item-owner">For ${q.earlyChampion&&q.earlyChampion!==q.champion?`${IconUI.championLabel(q.earlyChampion)} → `:''}${IconUI.championLabel(q.champion)}</small>`:'<small class="item-owner">Unassigned</small>'}</div><div class="recipe">${q.slots.map((c,idx)=>`${idx?'<span class="plus">+</span>':''}${c.have?`<span class="componentpill have" title="${esc(byId[c.id].name)} ready">${icon(c.id)}<span aria-hidden="true">✓</span></span>`:`<button class="componentpill" data-action="gain" data-id="${c.id}" data-focus="slot-${q.uid}-${idx}" aria-label="Record one ${esc(byId[c.id].name)} received">${icon(c.id)}<span aria-hidden="true">+</span></button>`}`).join('')}</div>${btn('remove',q.uid,`Remove ${i.name}`,'×','remove')}</div><div class="qbottom"></div></article>`;}).join('')||`<div class="empty"><div class="emptyicon" aria-hidden="true">${done.length?'✓':'+'}</div><h3>${done.length?'Every build, checked off.':'No items queued yet'}</h3><p>${done.length?'Your completed items are tracked above.':'Choose a comp in Explore builds or paste an Academy team code.'}</p></div>`;
  document.getElementById('completed').innerHTML=done.map(q=>`<div class="completeitem" role="listitem" title="${esc(byId[q.item].name)}${q.champion?' · '+esc(q.champion):''}" aria-label="${esc(byId[q.item].name)}${q.champion?' for '+esc(q.champion):''}">${icon(q.item)}${q.champion?IconUI.champion(q.champion,'completed-portrait'):''}${btn('restore',q.uid,`Restore ${byId[q.item].name}${q.champion?' for '+q.champion:''} to queue and return its tracked ingredients`,'Restore','quiet')}</div>`).join('');
  const needs=OfflineTracker.rankedNeeds(state,a.needs);
  document.getElementById('shopping').innerHTML=needs.map(({id,count,items})=>`<div class="need ${state.pins.includes(id)?'pinned':''}"><div class="needtop">${icon(id)}<div class="needname">${esc(byId[id].name)}<small title="${esc(items.join(', '))}">For ${esc(items[0])}${items.length>1?` +${items.length-1}`:''}</small></div><span class="needed" aria-label="${count} needed">×${count}</span></div><div class="needactions"><button class="pin ${state.pins.includes(id)?'active':''}" data-action="pin" data-id="${id}" data-focus="pin-${id}" aria-label="Prioritize ${esc(byId[id].name)}" aria-pressed="${state.pins.includes(id)}">${state.pins.includes(id)?'★':'☆'}</button>${btn('gain',id,`Got one ${byId[id].name} from carousel`,'+ Got one','got')}</div></div>`).join('')||`<div class="shopempty" style="grid-column:1/-1"><b>${a.rows.some(q=>byId[q.item].special)?'No components left to chase.':a.rows.length?'You have the ingredients.':done.length?'All planned items made.':'Your shopping list starts here.'}</b>${a.rows.length?'Check off your items as you make them.':'Add a build to see which components to collect.'}</div>`;
@@ -56,13 +44,13 @@ function render(){
    const count=state.owned[c.id],label=esc(`${c.name}: ${count} in hand`);
    return `<span class="component-stock-item" role="img" aria-label="${label}" title="${label}">${icon(c.id)}<b aria-hidden="true">${count}</b></span>`;
  }).join('')||'<span class="component-stock-empty">None in hand</span>';
- document.getElementById('storage-warning').innerHTML=storageOK?'':'<p class="storagewarn">This browser couldn’t save your tracker. Export a backup before closing the tab.</p>';
+ document.getElementById('storage-warning').innerHTML=storageOK?'':'<p class="storagewarn">This browser couldn’t save your tracker.</p>';
  document.getElementById('saved').textContent=storageOK?'Saved in this browser':'Session only · Changes may not survive closing this tab';
  if(focus) document.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
 }
 function save(){QueueOrder.ensure(state);LootTracker.ensure(state);try{localStorage.setItem(KEY,JSON.stringify(state));storageOK=true;}catch(e){storageOK=false;}}
 let toastTimer;function toast(s){document.getElementById('toast').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>document.getElementById('toast').textContent='',2400);}
-function mutate(fn,message){history.push(JSON.stringify(state));if(history.length>40)history.shift();fn();save();render();if(message)toast(message);}
+function mutate(fn,message='Tracker updated.'){history.push(JSON.stringify(state));if(history.length>40)history.shift();fn();save();render();toast(message);}
 const itemPivotConfirm=document.createElement('dialog');
 itemPivotConfirm.setAttribute('aria-labelledby','item-pivot-confirm-title');
 itemPivotConfirm.setAttribute('aria-describedby','item-pivot-confirm-message');
@@ -106,23 +94,32 @@ function applyItemPivot(apply,message,onApplied){
  itemPivotConfirm.querySelector('p').innerHTML=warnings.join('\n\n');
  itemPivotConfirm.showModal();
 }
+function newGame(){
+ // Invalidate in-flight imports and stats before clearing their storage.
+ AcademyUI.cancelPending();
+ state=OfflineTracker.newGame();
+ history=[];
+ try {
+   for(const key of [KEY,Academy.cacheKey,META_CACHE_KEY,'carousel-offline-preferences-v1']){
+     localStorage.removeItem(key);
+   }
+ } catch {
+   storageOK=false;
+   componentToggle.setAttribute('aria-expanded','false');
+   document.dispatchEvent(new Event('carousel-new-game'));
+   toast('New game started. Saved data couldn’t be cleared in this browser.');
+   return;
+ }
+ // Reinitialize the dialogs and in-memory caches, then check live data on startup.
+ location.reload();
+}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b||b.disabled)return;const {action,id}=b.dataset,q=state.queue.find(q=>q.uid===id);
- if(action==='help'){document.getElementById('help').showModal();return;}
- if(action==='close-help'){document.getElementById('help').close();return;}
- if(action==='reset'){componentToggle.setAttribute('aria-expanded','false');mutate(()=>state={queue:[],owned:{},pins:[]},'New game. Queue and bench cleared.');document.dispatchEvent(new Event('carousel-new-game'));return;}
+ if(action==='reset'){newGame();return;}
  if(action==='undo'){if(history.length){state=JSON.parse(history.pop());save();render();toast('Last change undone.');}return;}
  if(action==='gain'&&(state.owned[id]||0)<99)mutate(()=>LootTracker.gain(state,id,b.closest('#shopping')?'carousel':b.closest('#bench')?'loot':'other'),`${byId[id].name} collected.`);
  if(action==='lose'&&state.owned[id]>0)mutate(()=>LootTracker.remove(state,id),`${byId[id].name} removed from bench.`);
  if(action==='pin')mutate(()=>state.pins=state.pins.includes(id)?state.pins.filter(x=>x!==id):[...state.pins,id],`${byId[id].name} priority changed.`);
  if(action==='remove'&&q)mutate(()=>state.queue=state.queue.filter(x=>x.uid!==id),`${byId[q.item].name} removed. Undo to bring it back.`);
- if(action==='make'&&q&&!q.done){
-   const item=byId[q.item];
-   if(!Academy.canEquip(state,q.champion,q.item)){toast(q.champion+' has no room for this item.');return;}
-   const message=Tracker.canCraft(state.owned,item)
-     ? `${item.name} marked made.`
-     : `Received ${item.name}; loose components kept.`;
-   mutate(()=>OfflineTracker.markMade(state,q),message);
- }
  if(action==='restore'&&q&&q.done)mutate(()=>Tracker.restore(state,q),`${byId[q.item].name} returned to queue${Object.values(q.used||{}).some(Boolean)?'; recorded ingredients returned to bench':''}.`);
 });
 render();

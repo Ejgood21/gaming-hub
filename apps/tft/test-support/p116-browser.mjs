@@ -119,7 +119,6 @@ export async function checkChampionOptionalPlay(page) {
   assert.deepEqual(beforeDialog.currentUnits,[{apiName:'DA_18_Ahri',stars:1},{apiName:'DA_18_Caitlyn',stars:2}]);
   const paste = page.getByRole('button',{name:'Paste a comp',exact:true});
   await page.evaluate(()=>scrollTo(0,0));
-  assert.equal(await page.locator('#utility-menu').getAttribute('open'),null);
   assert.ok(await paste.evaluate(button=>{
     const {left,right,top,bottom,width,height} = button.getBoundingClientRect();
     const hit = document.elementFromPoint((left+right)/2,(top+bottom)/2);
