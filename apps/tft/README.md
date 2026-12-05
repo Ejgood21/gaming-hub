@@ -2,8 +2,8 @@
 
 Carousel is a manual TFT item tracker and build planner. Record items, board
 units, and augments, or paste a TFT Academy team code to load a guide. The app
-runs in the browser and stores progress locally. Backups let you move progress
-between browsers.
+runs in the browser and stores progress locally. **New game** clears the match
+and checks live data again.
 
 ## Run locally
 

@@ -36,26 +36,6 @@ export async function checkStyleAndText(page,width) {
   assert.match(method,/Academy tier/);
   assert.doesNotMatch(method,/\d/);
 
-  const menu = page.getByLabel('More options',{exact:true});
-  await menu.click();
-  await page.getByRole('button',{name:'How it works',exact:true}).click();
-  const help = page.getByRole('dialog',{name:'How it works',exact:true});
-  const helpText = await help.innerText();
-  assert.ok(helpText.length<1500);
-  assert.doesNotMatch(helpText,devCopy);
-  for (const label of ['Got one','Mark made','Paste a comp','New game','TFT Academy','MetaTFT','Riot Games','Space','Shift + number']) {
-    assert.ok(helpText.includes(label),`Missing Help guidance for ${label}`);
-  }
-  await help.getByRole('button',{name:'Got it',exact:true}).click();
-
-  await menu.click();
-  await page.getByRole('button',{name:'Settings',exact:true}).click();
-  const settings = page.getByRole('dialog',{name:'Settings',exact:true});
-  const settingsText = await settings.innerText();
-  assert.match(settingsText,/before switching browsers/);
-  assert.doesNotMatch(settingsText,/MetaTFT connection details|moving this/);
-  await settings.getByRole('button',{name:'Close settings',exact:true}).click();
-
   await page.locator('#first-augment-trigger').click();
   await page.locator('#first-augment-choices input').fill('Woven Magic');
   await page.locator('[data-option-value="DA_WovenMagic"]').click();

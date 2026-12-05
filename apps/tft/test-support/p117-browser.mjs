@@ -92,12 +92,9 @@ export async function checkComponentPriorities(page) {
   await anvil.getByRole('button',{name:'Record Sparring Gloves from anvil',exact:true}).click();
   await checkSource(['carousel','loot','other'],3);
 
-  await page.getByLabel('More options',{exact:true}).click();
-  await page.getByRole('button',{name:'How it works',exact:true}).click();
-  await page.locator('#help').waitFor();
   await checkCopy();
-  await page.getByRole('button',{name:'Got it',exact:true}).click();
-
   await page.getByRole('button',{name:'New game',exact:true}).click();
+  await waitForLive18_7(page);
+  await page.getByRole('button',{name:'Got one Sparring Gloves from carousel',exact:true}).click();
   assert.equal((await saved(page)).lootHistory.complete,true);
 }
