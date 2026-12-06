@@ -2,7 +2,7 @@
   const center=document.querySelector('.centercol'),queueColumn=document.createElement('div');queueColumn.className='plan-queue';
   while(center.firstChild)queueColumn.append(center.firstChild);center.append(queueColumn);
   const overview=document.createElement('aside');overview.className='plan-overview';overview.setAttribute('aria-label','Academy build progress and advice');center.append(overview);
-  overview.innerHTML='<section class="board-panel panel"><div class="board-heading"><span id="board-source-status" class="source-notice"></span><a id="board-source" target="_blank" rel="noopener noreferrer">Academy original ↗</a></div><div id="position-board"></div><div class="board-legend"><span>○ Planned</span><span>◐ Components ready</span><span>✓ Completed</span><span>↔ Changed</span></div><div id="board-extras"></div></section><details class="tips-panel panel"><summary>Academy tips</summary><div id="academy-tips"></div></details>';
+  overview.innerHTML='<section class="board-panel panel"><div class="board-heading"><h2 id="final-board-title">Final board</h2><span id="board-source-status" class="source-notice"></span><a id="board-source" target="_blank" rel="noopener noreferrer">Academy original ↗</a></div><div id="position-board"></div><div class="board-legend"><span>○ Planned</span><span>◐ Components ready</span><span>✓ Completed</span><span>↔ Changed</span></div><div id="board-extras"></div></section><details class="tips-panel panel"><summary>Academy tips</summary><div id="academy-tips"></div></details>';
   const origin=document.createElement('div');origin.className='academy-order';origin.innerHTML='<button id="restore-academy" class="quiet">Reset to Academy plan</button>';overview.prepend(origin);origin.prepend(document.getElementById('academy-priority'));
   document.getElementById('restore-academy').addEventListener('click',()=>mutate(()=>PlanAdvisor.restoreAcademy(state),'Academy targets restored. Inventory kept.'));
   if(state.activeComp&&!state.activeComp.guide){const g=Academy.guide(state);if(g){state.activeComp.guide=Academy.cleanGuide(g);save();}}
@@ -24,6 +24,7 @@
     document.getElementById('board-source-status').textContent=current?'':`Saved plan${activePatch?' · Patch '+activePatch:''}`;
     document.getElementById('restore-academy').disabled=!Academy.currentGuide(state);
     const source=document.getElementById('board-source'),sourceGuide=Academy.currentGuide(state)||guide;
+    document.getElementById('final-board-title').innerHTML=IconUI.comp(sourceGuide)+'Final board';
     source.href='https://tftacademy.com/tierlist/comps'+(sourceGuide.compSlug?'/'+encodeURIComponent(sourceGuide.compSlug):'');
     source.setAttribute('aria-label','View original '+guide.title+' guide on TFT Academy (opens in a new tab)');
     const holders=Academy.equipment(state),allocated=Tracker.allocate(state,DATA.items),rows=new Map(allocated.rows.map(q=>[q.uid,q]));

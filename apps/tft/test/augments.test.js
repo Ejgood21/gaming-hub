@@ -44,7 +44,7 @@ function renderedOffers({plan, Academy, AugmentAdvisor, CompFinder}) {
   const source = readFileSync(join(__dirname,'../src/ui/augment.js'),'utf8');
   runInNewContext(`${source}\nAugmentUI.refresh();`, {
     document,state:plan,Academy,AugmentAdvisor,CompFinder,render(){},augmentIcon:()=>'',
-    IconUI:{championLabel:name=>`<span>${name}</span>`},
+    IconUI:{compLabel:guide=>`<span>${guide.title}</span>`},
     esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
   });
   const banner = get('augment-verdict').textContent;

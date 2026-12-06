@@ -20,6 +20,31 @@ const plan = overrides => ({queue: [], owned: {}, pins: [], ...overrides});
 const queue = (item, options) => ({uid: item, item, done: false, ...options});
 const caitlyn = {apiName: 'DA_18_Caitlyn', stars: 2};
 
+test('Academy comp icon data survives a live refresh and cleaning a saved plan', async () => {
+  const m = model();
+  const featured = {
+    ...guide('Ahri Morgana'), style:'Fast 9', sticker:9,
+    mainItem:{apiName:'DA_18_EmblemLunar'},
+    mainAugment:{apiName:darkRitual,disabled:true}
+  };
+  const result = await refreshLiveData(m,{fetchJSON:liveFixture({guides:[featured],allowOtherUnits:true})});
+  assert.equal(result.updated,true);
+  const normalized = m.Academy.snapshot.guides[0];
+  const saved = m.OfflineTracker.cleanState(plan({activeComp:{title:featured.title,guide:normalized}}));
+  for (const g of [normalized,saved.activeComp.guide]) {
+    assert.equal(g.style,'Fast 9');
+    assert.equal(g.sticker,9);
+    assert.deepEqual(g.mainItem,featured.mainItem);
+    assert.equal(g.augmentIconId,darkRitual);
+    assert.equal(g.mainAugment,null);
+    assert.equal(g.gatedBy,null);
+  }
+  const legacy = m.Academy.cleanGuide({...featured,style:undefined,sticker:undefined,mainAugment:null});
+  assert.equal(legacy.style,'');
+  assert.equal(legacy.sticker,0);
+  assert.equal(legacy.augmentIconId,'');
+});
+
 test('A1: the finder shows current tiers before any items, augments or champions are recorded', () => {
   const {CompFinder} = model();
   assert.deepEqual(Object.fromEntries(['S','A','B','C','X'].map(tier =>
