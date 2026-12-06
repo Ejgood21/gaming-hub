@@ -11,6 +11,8 @@ export async function checkAdviceGoal(page, title) {
   for (const id of ['queue-title','shopping-title']) {
     assert.ok((await page.locator('#'+id).innerText()).endsWith(' · '+title));
   }
+  const firstTarget=await page.locator('#queue .qcard h3').first().innerText();
+  assert.equal(await page.locator('#next-item-badge .next-item-name').innerText(),'Next: '+firstTarget);
   await page.getByRole('button',{name:'Augment choices',exact:true}).click();
   assert.equal(await page.locator('#augment-goal').innerText(),'Goal: '+title);
   await page.getByRole('button',{name:'Close augment chooser',exact:true}).click();
