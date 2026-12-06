@@ -127,7 +127,7 @@ export async function checkEmblemAiming(page, {checkFallback = false, expectedUn
   assert.equal(await page.locator(`#explore-owned-items [data-explore-emblem="${brawler}"]`).count(),0);
   await choose(suggestion(page,'AP Fast 9'),'AP Fast 9').click();
   await title.getByText('AP Fast 9',{exact:true}).waitFor();
-  assert.ok(await portrait(page.locator('#next-build')).count()>0);
+  assert.ok(await portrait(page.locator('#queue .qcard').first().locator('.item-owner')).count()>0);
   return withoutBrawler;
 }
 
@@ -399,7 +399,7 @@ export async function checkAugmentReferencesAndCarousel(page) {
     await page.locator('#app-title').getByText(title,{exact:true}).waitFor();
   };
   await select('Ahri Morgana');
-  const next=page.locator('#next-build strong');
+  const next=page.locator('#next-item-badge .next-item-name > span');
   const first=page.locator('#shopping .decision-need').first();
   assert.equal(await next.textContent(),'Spear of Shojin');
   assert.match(await first.locator('[data-action="pin"]').getAttribute('data-id'),/^(TearOfTheGoddess|BFSword)$/);

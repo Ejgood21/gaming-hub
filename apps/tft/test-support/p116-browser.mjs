@@ -48,7 +48,7 @@ export async function checkChampionOptionalPlay(page) {
   const top = page.locator('#comp-suggestions .comp-suggestion').first();
   const pivot = page.locator('.pivot-section');
   const topTitle = () => top.locator('h3').textContent();
-  const nextBuild = () => page.locator('#next-build strong').textContent();
+  const nextItem = () => page.locator('#next-item-badge .next-item-name > span').textContent();
   const carouselTarget = () => page.locator('#shopping .need').first().locator('.carousel-for').textContent();
   await page.getByText('TFT Academy tier list',{exact:true}).waitFor();
   assert.equal(await page.locator('#comp-suggestions [data-effective-score]').count(),0);
@@ -71,7 +71,7 @@ export async function checkChampionOptionalPlay(page) {
   assert.equal(await pivot.getByRole('button').count(),0);
   assert.match(await pivot.textContent(),/No better fit yet/);
   const beforePaste = await saved(page);
-  const bannerBefore = await nextBuild();
+  const nextBefore = await nextItem();
   const carouselBefore = await carouselTarget();
   await page.evaluate(code=>{
     const data = new DataTransfer();
@@ -84,9 +84,9 @@ export async function checkChampionOptionalPlay(page) {
   await page.locator('.plan-champions > summary').click();
   await page.getByRole('searchbox',{name:'Add a champion',exact:true}).waitFor();
   assert.equal(await page.locator('#explore-current-units').innerHTML(),'');
-  assert.notEqual(await nextBuild(),bannerBefore);
+  assert.notEqual(await nextItem(),nextBefore);
   assert.notEqual(await carouselTarget(),carouselBefore);
-  assert.equal(await carouselTarget(),'For '+await nextBuild());
+  assert.equal(await carouselTarget(),'For '+await nextItem());
   assert.equal(await page.locator('#augment-round-priority').textContent(),'3-2: Combat › Item › Econ');
   await checkAnvil(page);
 

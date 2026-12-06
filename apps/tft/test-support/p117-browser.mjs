@@ -29,6 +29,7 @@ export async function checkComponentPriorities(page) {
     assert.equal(await page.locator('.loot-note, .loot-history-label, #loot-enabled, #loot-coverage, #loot-counts').count(),0);
   };
   const shopping = page.locator('#shopping');
+  const badge = page.locator('#next-item-badge');
   const anvil = page.getByRole('dialog',{name:'Anvil choices',exact:true});
   const openAnvil = () => page.getByRole('button',{name:'Anvil choices',exact:true}).click();
   const closeAnvil = () => anvil.getByRole('button',{name:'Close anvil choices',exact:true}).click();
@@ -40,7 +41,7 @@ export async function checkComponentPriorities(page) {
     assert.deepEqual(carousel.filter(row=>row.count).map(row=>[row.id,row.count]),expected);
     assert.equal(carousel.find(row=>row.id==='TearOfTheGoddess').count,undefined);
     if(item){
-      assert.equal(await page.locator('#next-build strong').textContent(),item);
+      assert.equal(await badge.locator('.next-item-name > span').textContent(),item);
       assert.equal(await shopping.locator('.decision-need').first().locator('.carousel-for').textContent(),'For '+item);
     }
     await openAnvil();
@@ -91,6 +92,12 @@ export async function checkComponentPriorities(page) {
   await openAnvil();
   await anvil.getByRole('button',{name:'Record Sparring Gloves from anvil',exact:true}).click();
   await checkSource(['carousel','loot','other'],3);
+
+  await shopping.getByRole('button',{name:'Got one B.F. Sword from carousel',exact:true}).click();
+  assert.equal(await page.locator('#queue .qcard').first().locator('h3').innerText(),'Infinity Edge');
+  assert.equal(await badge.locator('.next-item-name').innerText(),'Next: Infinity Edge');
+  assert.equal(await badge.locator('.next-item-status').innerText(),'Ready to make');
+  assert.equal(await shopping.locator('.decision-need').first().locator('.carousel-for').innerText(),'For Spear of Shojin');
 
   await checkCopy();
   await page.getByRole('button',{name:'New game',exact:true}).click();

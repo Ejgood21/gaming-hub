@@ -16,8 +16,8 @@
   priority.setAttribute('aria-describedby', 'augment-round-priority');
   const roundPriority = priority.querySelector('small');
   const workspace = document.querySelector('.workspace');
+  const plan = workspace.parentElement;
   const shopping = document.querySelector('.shopping');
-  const nextBuild = document.getElementById('next-build');
   document.querySelector('.decision-controls').prepend(priority);
 
   function draw() {
@@ -30,7 +30,7 @@
       const style = guide?.style || guide?.title || '';
       const archetype = /reroll/i.test(style) ? 'reroll' : /fast\s*9\b/i.test(style) ? 'fast9' : 'flex';
       roundPriority.textContent = AugmentAdvisor.stages[round] + ': ' + priorities[archetype][round];
-      if (nextBuild.nextElementSibling !== shopping) nextBuild.after(shopping);
+      if (plan.firstElementChild !== shopping) plan.prepend(shopping);
     } else {
       roundPriority.textContent = '';
       if (shopping.previousElementSibling !== workspace) workspace.after(shopping);
