@@ -4,7 +4,6 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const createModel = require('../src/model');
 const {refreshLiveData, readAcademyCache, decodeMetaSnapshot, loadSnapshots, ACADEMY_TTL_MS} = require('../src/snapshots');
-const {exportBackup, reviewBackup, maxBackupBytes} = require('../src/backup');
 const academy = require('../data/academy-18.3b.json');
 const metaFile = require('../data/metatft-18.3b.json');
 const meta = decodeMetaSnapshot(metaFile);
@@ -344,7 +343,7 @@ test('explicit crafting and Build instead still require the full recipe', () => 
   assert.deepEqual(input.owned, {BFSword:0,SparringGloves:0});
 });
 
-test('Mark made completes Crownguard with an empty, partial, or full bench', () => {
+test('Recording a received Crownguard keeps loose components with an empty, partial, or full bench', () => {
   const {Academy, CompFinder, DecisionPlanner, OfflineTracker, Tracker} = model();
   Academy.useSnapshot({...academy, patch:'18.7', guides:[apFast9]});
   for (const owned of [{}, {ChainVest:1}, {ChainVest:1, NeedlesslyLargeRod:1}]) {
@@ -355,15 +354,13 @@ test('Mark made completes Crownguard with an empty, partial, or full bench', () 
     const carousel = () => DecisionPlanner.carousel(input,DecisionPlanner.groups(input));
     const shortages = () => carousel().filter(row=>['ChainVest','NeedlesslyLargeRod'].includes(row.id));
     assert.ok(shortages().some(row=>row.targets.some(target=>target.item==='Crownguard')));
-    assert.equal(OfflineTracker.markMade(input,crownguard),true);
+    OfflineTracker.receive(input,crownguard);
     assert.deepEqual(input.queue.filter(q=>q.done),[crownguard]);
     assert.ok(CompFinder.evaluate(input,apFast9).fitScore>before);
-    const crafted = !!owned.NeedlesslyLargeRod;
-    assert.equal(crownguard.received,!crafted);
-    assert.deepEqual(crownguard.used,crafted?owned:{});
-    assert.deepEqual(input.owned,crafted?{ChainVest:0,NeedlesslyLargeRod:0}:owned);
+    assert.equal(crownguard.received,true);
+    assert.deepEqual(crownguard.used,{});
+    assert.deepEqual(input.owned,owned);
     assert.ok(shortages().every(row=>row.targets.every(target=>target.item!=='Crownguard')));
-    assert.equal(OfflineTracker.markMade(input,crownguard),false);
     Tracker.restore(input,crownguard);
     assert.deepEqual(input.owned,owned);
   }
@@ -644,25 +641,6 @@ test('A14: stale MetaTFT is available to the reference and excluded from pivots'
   MetaBuilds.cache({...diana, patch: academy.patch}, 'test');
   assert.ok(DecisionPlanner.builds(input, 'Diana').length);
   assert.ok(MetaBuilds.referenceBuilds('Diana').every(b => !b.stalePatch));
-});
-
-test('A15: a backup made before refresh round-trips below the byte limit', () => {
-  const m = model();
-  const input = plan({
-    queue: [queue(m.Academy.itemMap.get('DA_18_EmblemInferno'), {done:true, received:true})],
-    owned:{RecurveBow:2}, currentUnits:[caitlyn]
-  });
-  const text = exportBackup(m, input, false);
-  assert.ok(Buffer.byteLength(text) < maxBackupBytes);
-  assert.ok(!text.includes('data:image'));
-  const imported = reviewBackup(model(), text);
-  assert.equal(imported.state.queue[0].item, input.queue[0].item);
-  assert.equal(imported.state.queue[0].done, true);
-  assert.equal(imported.state.owned.RecurveBow, 2);
-  assert.deepEqual(imported.state.currentUnits, [caitlyn]);
-  assert.equal(imported.shortcuts, false);
-  assert.deepEqual(imported.academy.guides.find(g=>g.id===guide('Inferno Fast 9').id).gatedBy,
-    guide('Inferno Fast 9').gatedBy);
 });
 
 test('A16: unexpected live Academy format leaves saved data and a notice', async () => {

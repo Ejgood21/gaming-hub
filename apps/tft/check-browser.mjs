@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
-import {checkAugmentReferencesAndCarousel, checkChampionStats, checkAugmentRerolls, checkCompFlipAndGrants, checkEmblemAiming, checkKarmaBoardAndOffers, checkMarkMade} from './test-support/p112-browser.mjs';
+import {checkAugmentReferencesAndCarousel, checkChampionStats, checkAugmentRerolls, checkCompFlipAndGrants, checkEmblemAiming, checkKarmaBoardAndOffers, checkRecordReceived} from './test-support/p112-browser.mjs';
 import {checkChampionOptionalPlay} from './test-support/p116-browser.mjs';
 import {checkComponentPriorities} from './test-support/p117-browser.mjs';
 import {checkStyleAndText} from './test-support/p118-browser.mjs';
 import {checkCompactEntries} from './test-support/p119-browser.mjs';
 import {checkAugmentReasonsAndAnvils} from './test-support/p120-browser.mjs';
+import {checkMenuCleanup, checkNewGame, pasteTeamCode} from './test-support/p126-browser.mjs';
 import {checkListedCompIcons, checkSelectedCompIcon, checkPivotCompIcon} from './test-support/p127-browser.mjs';
 
 const require = createRequire(import.meta.url);
@@ -242,6 +243,8 @@ async function replayFixtures() {
   });
   // An offline queue created before the free-form picker was removed.
   await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded-offline-queue')) return;
+    sessionStorage.setItem('seeded-offline-queue','1');
     localStorage.setItem('carousel-tracker-v1', JSON.stringify({
       queue:[{uid:'first',item:'InfinityEdge'},{uid:'second',item:'Deathblade'}],
       owned:{},pins:[]
@@ -251,21 +254,14 @@ async function replayFixtures() {
   await page.goto(origin);
   await page.getByText('Live · Patch 18.3b',{exact:false}).waitFor();
   assert.equal(await page.locator('.opener-banner').count(),0);
-  const utility = page.getByLabel('More options',{exact:true});
-  const expectedUtilities = ['Import a game','How it works','Settings'];
-  for(let n=0;n<3;n++){
-    await utility.click();
-    assert.deepEqual(await page.locator('#utility-menu[open] .utility-options button').allTextContents(),expectedUtilities);
-    await page.keyboard.press('Escape');
-  }
-
   assert.equal(await page.getByText('Add an item',{exact:false}).count(),0);
   await page.getByRole('button',{name:'Pivot Deathblade',exact:true}).last().click();
   await page.locator('[data-pivot-item="InfinityEdge"][data-pivot-kind="plan"]').click();
   assert.deepEqual(await page.locator('#queue .qcard h3').allTextContents(),['Infinity Edge']);
 
   await page.getByRole('button',{name:'Got one B.F. Sword from carousel',exact:true}).click();
-  await page.locator('#queue [data-action="make"]').click();
+  await page.getByRole('button',{name:'Record received item',exact:true}).click();
+  await page.locator('[data-receive-item="InfinityEdge"]').click();
   assert.equal(await page.locator('#completed .completeitem[aria-label^="Infinity Edge"]').count(),1);
   assert.equal(await owned('B.F. Sword').textContent(),'1');
   await page.locator('#undo').click();
@@ -356,20 +352,25 @@ async function replayFixtures() {
   assert.equal(await page.locator('#augment-round-priority').innerText(),'2-1: Econ › Item › Combat');
   const lockedFit = async () => Number(await page.locator('#comp-fit').getAttribute('data-fit-score'));
   const carouselPriorities = () => page.locator('#shopping .need').allTextContents();
-  const markCrownguard = async (message, received) => {
+  const completeCrownguard = async received => {
     const fit=await lockedFit();
     const priorities=await carouselPriorities();
-    await card('Crownguard').getByRole('button',{name:'Mark Crownguard made',exact:true}).click();
+    if(received){
+      await page.getByRole('button',{name:'Record received item',exact:true}).click();
+      await page.locator('[data-receive-item="Crownguard"]').click();
+    }else{
+      await page.locator('#craft-options').getByRole('button',{name:/^Craft Crownguard/}).click();
+    }
     assert.equal(await page.locator('#completed .completeitem[aria-label^="Crownguard"]').count(),1);
     assert.ok(await lockedFit()>fit);
     if(received)assert.notDeepEqual(await carouselPriorities(),priorities);
-    assert.equal(await page.locator('#toast').textContent(),message);
+    assert.equal(await page.locator('#toast').textContent(),received?'Received Crownguard; loose components kept.':'Crownguard crafted.');
     assert.equal(await owned(rod).textContent(),'0');
     assert.equal(await owned(vest).textContent(),'0');
     await page.locator('#undo').click();
   };
   assert.deepEqual((await savedPlan()).owned,{});
-  await markCrownguard('Received Crownguard; loose components kept.',true);
+  await completeCrownguard(true);
   await page.evaluate(()=>scrollTo(0,0));
   await toggle.click();
   await add(rod);
@@ -403,7 +404,7 @@ async function replayFixtures() {
   }
   await page.setViewportSize({width:390,height:844});
 
-  await markCrownguard('Crownguard marked made.',false);
+  await completeCrownguard(false);
   await page.getByRole('button',{name:'Record received item',exact:true}).click();
   await page.locator('#receive-search').fill('Crownguard');
   await page.locator('#receive-items [data-receive-item="Crownguard"]').click();
@@ -554,10 +555,11 @@ async function replayAugmentFixtures() {
     await routeFixture(page,fixture,{withYiFlickerblade:true});
     await page.goto(origin);
     await checkStyleAndText(page,width);
+    await checkMenuCleanup(page);
     await checkCompactEntries(page,width);
     const alune = await checkEmblemAiming(page,{expectedUnownedRank:8});
     await checkChampionStats(page);
-    await checkMarkMade(page);
+    await checkRecordReceived(page);
     await checkAugmentRerolls(page);
     const karma = await checkKarmaBoardAndOffers(page);
     assert.deepEqual([alune.rank,karma.tearOnly.rank,karma.beforeAim.rank,karma.afterAim.rank],[8,8,19,19]);
@@ -567,7 +569,7 @@ async function replayAugmentFixtures() {
     await checkComponentPriorities(page);
     await checkAugmentReasonsAndAnvils(page,width);
     assert.deepEqual(errors,[]);
-    console.log(`${width} × 844 · 18.7 fixture · 2-1 offers, rerolls, comp flip, item grants, Yi Rengar #8/#8/#19, Mark made, augment references, menu, Carousel agreement, champion stats, champion-optional play, paste, anvil, P1.17 component priorities, P1.18 style and copy, P1.19 compact entries, and P1.20 augment reasons and anvils passed · zero console errors`);
+    console.log(`${width} × 844 · 18.7 fixture · 2-1 offers, rerolls, comp flip, item grants, Yi Rengar #8/#8/#19, item receipts, augment references, Carousel agreement, champion stats, champion-optional play, paste, anvil, P1.17 component priorities, P1.18 style and copy, P1.19 compact entries, and P1.20 augment reasons and anvils passed · zero console errors`);
     await page.close();
   }
 }
@@ -732,16 +734,13 @@ async function replayLive() {
     assert.ok(guide,'Missing a live Academy guide with a team code and items');
     const hex = guide.finalComp.map(unit=>hexByUnit.get(unit.apiName)).filter(Boolean).slice(0,10);
     const teamCode = '02'+[...hex,...Array(10-hex.length).fill('000')].join('')+'TFTSet'+set;
-    await page.getByRole('button',{name:'Paste a comp',exact:true}).click();
-    const dialog = page.getByRole('dialog',{name:'Import a game',exact:true});
-    await dialog.getByLabel('TFT Academy team code').fill(teamCode);
-    await dialog.getByRole('button',{name:'Import',exact:true}).click();
+    await pasteTeamCode(page,teamCode);
     await page.waitForFunction(()=>{
       const feedback = document.getElementById('comp-feedback').textContent;
       return feedback && !feedback.startsWith('Checking');
     },null,{timeout:25000});
     assert.match(await page.locator('#comp-feedback').innerText(),/^[1-9]\d* targets/);
-    await dialog.waitFor({state:'hidden'});
+    assert.equal(await page.locator('#team-code-dialog[open]').count(),0);
     assert.equal(await page.locator('#app-title').innerText(),guide.title);
     await checkSelectedCompIcon(page,guide,academy);
     const plan = await page.evaluate(()=>JSON.parse(localStorage.getItem('carousel-tracker-v1')));
@@ -780,9 +779,12 @@ async function replayLive() {
       assert.equal(await page.getByRole('button',{name:'Refresh live data',exact:true}).isEnabled(),true);
       console.log(`${width} × 844 · Taric · ${builds.length} builds returned by MetaTFT · link replay passed · refresh enabled`);
     }
+    const champion = champions.find(unit=>unit.cost>0 && hexByUnit.has(unit.apiName));
+    assert.ok(champion,'Missing a playable champion for the New game check');
+    await checkNewGame(page,patch,champion);
     await page.close();
     assert.deepEqual(errors,[]);
-    console.log(`${width} × 844 · Live Set ${set} Patch ${patch} · ${guides.length} Academy comps matched · ${guide.title} imported · zero console errors`);
+    console.log(`${width} × 844 · Live Set ${set} Patch ${patch} · ${guides.length} Academy comps matched · ${guide.title} imported with Ctrl+V · menu cleanup and New game passed · zero console errors`);
   }
 }
 

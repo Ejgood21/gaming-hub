@@ -1,10 +1,10 @@
 (() => {
-  const key='carousel-metatft-v2',attempted=new Map(),waiting=[],pending=new Map(),connections=new Map();let active=0;
+  const attempted=new Map(),waiting=[],pending=new Map(),connections=new Map();let active=0;
   const {freshness}=MetaBuilds;
   const report=()=>document.dispatchEvent(new Event('carousel-meta-updated'));
   const mark=(id,fields)=>connections.set(id,{...(connections.get(id)||{}),...fields});
   try{
-    const saved=JSON.parse(localStorage.getItem(key)||'[]');
+    const saved=JSON.parse(localStorage.getItem(META_CACHE_KEY)||'[]');
     if(Array.isArray(saved))for(const entry of saved)MetaBuilds.cache(entry,'browser cache');
   }catch{}
   const status=document.createElement('span');status.id='meta-status';status.className='meta-status';document.querySelector('.academy-bar').append(status);
@@ -90,7 +90,7 @@
       if(data.set!=='TFTSet'+set)throw Error('Stats unavailable for this set');
       if(data.patch!==patch)throw Error(`Stale patch ${data.patch} (Academy ${patch})`);
       data.fetchedAt=Date.now();MetaBuilds.cache(data,'live');mark(id,{error:''});
-      try{localStorage.setItem(key,JSON.stringify(MetaBuilds.cached()));}catch{}
+      try{localStorage.setItem(META_CACHE_KEY,JSON.stringify(MetaBuilds.cached()));}catch{}
     }catch(e){
       if(revision===Academy.revision){
         MetaBuilds.invalidate(id);

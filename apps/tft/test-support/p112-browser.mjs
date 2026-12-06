@@ -194,9 +194,12 @@ export async function checkKarmaBoardAndOffers(page) {
   return {tearOnly,beforeAim,afterAim};
 }
 
-export async function checkMarkMade(page) {
-  const card = page.locator('#queue .qcard').filter({has:page.getByRole('heading',{name:'Crownguard',exact:true})});
-  const mark = card.getByRole('button',{name:'Mark Crownguard made',exact:true});
+export async function checkRecordReceived(page) {
+  const record = async () => {
+    await page.getByRole('button',{name:'Record received item',exact:true}).click();
+    await page.locator('#receive-search').fill('Crownguard');
+    await page.locator('[data-receive-item="Crownguard"]').click();
+  };
   const receive = page.locator('#completed .completeitem[aria-label^="Crownguard"]');
   const undo = page.locator('#undo');
   const rod = page.getByRole('button',{name:'Got one Needlessly Large Rod from carousel',exact:true});
@@ -206,24 +209,24 @@ export async function checkMarkMade(page) {
   const carousel = () => page.locator('#shopping .need').allTextContents();
   const needs = await carousel();
 
-  await mark.click();
+  await record();
   await receive.waitFor();
   assert.equal(await page.locator('#toast').textContent(),'Received Crownguard; loose components kept.');
   assert.ok(await fit()>before);
   assert.notDeepEqual(await carousel(),needs);
   await undo.click();
   await rod.click();
-  await mark.click();
+  await record();
   await receive.waitFor();
   assert.equal((await saved(page)).owned.NeedlesslyLargeRod,1);
   await undo.click();
   await vest.click();
-  await mark.click();
+  await record();
   await receive.waitFor();
-  assert.equal(await page.locator('#toast').textContent(),'Crownguard marked made.');
-  const made = await saved(page);
-  assert.equal(made.owned.NeedlesslyLargeRod,0);
-  assert.equal(made.owned.ChainVest,0);
+  assert.equal(await page.locator('#toast').textContent(),'Received Crownguard; loose components kept.');
+  const plan = await saved(page);
+  assert.equal(plan.owned.NeedlesslyLargeRod,1);
+  assert.equal(plan.owned.ChainVest,1);
   await undo.click();
 }
 
@@ -371,11 +374,8 @@ export async function checkCompFlipAndGrants(page) {
 }
 
 export async function checkAugmentReferencesAndCarousel(page) {
-  const menu = page.locator('#utility-menu');
-  const more = page.getByLabel('More options',{exact:true});
   const newGame = page.getByRole('button',{name:'New game',exact:true});
   await page.evaluate(()=>scrollTo(0,0));
-  assert.equal(await menu.getAttribute('open'),null);
   assert.ok(await newGame.evaluate(button=>{
     const {left,right,top,bottom,height} = button.getBoundingClientRect();
     const hit = document.elementFromPoint((left+right)/2,(top+bottom)/2);
@@ -383,16 +383,8 @@ export async function checkAugmentReferencesAndCarousel(page) {
   }));
   if(page.viewportSize().width===390)await newGame.tap();
   else await newGame.click();
-  assert.equal((await saved(page)).queue.length,0);
-  for (const [label,id] of [['Import a game','team-code-dialog'],['How it works','help'],['Settings','settings-dialog']]) {
-    await more.click();
-    assert.deepEqual(await menu.locator('.utility-options button').allTextContents(),['Import a game','How it works','Settings']);
-    await menu.getByRole('button',{name:label,exact:true}).click();
-    const dialog = page.locator('#'+id);
-    await dialog.waitFor();
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({state:'hidden'});
-  }
+  await waitForLive18_7(page);
+  assert.equal(await saved(page),null);
 
   const select = async title=>{
     await waitForLive18_7(page);

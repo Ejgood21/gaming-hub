@@ -15,10 +15,10 @@ module.exports = function createOfflineTracker({DATA, byId, Academy, Tracker, Lo
     || componentOrder.indexOf(a.id)-componentOrder.indexOf(b.id));
   return {
     cleanState(value) {
-      if (!value || !Array.isArray(value.queue) || typeof value.owned !== 'object' || !value.owned) throw new Error('Choose a Carousel backup or tracker state.');
-      if (value.queue.length > 1000) throw new Error('This backup contains too many items.');
+      if (!value || !Array.isArray(value.queue) || typeof value.owned !== 'object' || !value.owned) throw new Error('Invalid saved tracker state.');
+      if (value.queue.length > 1000) throw new Error('The saved tracker contains too many items.');
       const valid = new Set(DATA.items.map(i => i.id));
-      if (value.queue.some(q => !q || !valid.has(q.item))) throw new Error('This backup includes an item this version does not support.');
+      if (value.queue.some(q => !q || !valid.has(q.item))) throw new Error('The saved tracker includes an item this version does not support.');
       const count = n => Number.isFinite(Number(n)) ? Math.max(0, Math.min(9999, Math.floor(Number(n)))) : 0;
       return {
         currentUnits:[...new Map((Array.isArray(value.currentUnits)?value.currentUnits:[]).filter(u=>u&&typeof u.apiName==='string'&&Academy.snapshot.champions.some(c=>c.apiName===u.apiName)).slice(0,28).map(u=>[u.apiName,{apiName:u.apiName,stars:Math.max(1,Math.min(3,Math.floor(Number(u.stars)||1)))}])).values()],
@@ -68,13 +68,8 @@ module.exports = function createOfflineTracker({DATA, byId, Academy, Tracker, Lo
       });
     },
     receive(plan,q) {q.done=true;q.received=true;q.used={};q.usedSources={};},
-    markMade(plan,q) {
-      if(q.done)return false;
-      if(!Tracker.complete(plan,q,byId[q.item]))this.receive(plan,q);
-      return true;
-    },
-    newGame(plan,keep) {
-      return {queue:keep?plan.queue.map(q=>({...q,done:false,received:false,used:{}})):[],owned:{},pins:keep?[...plan.pins]:[]};
+    newGame() {
+      return {queue:[],owned:{},pins:[]};
     }
   };
 };

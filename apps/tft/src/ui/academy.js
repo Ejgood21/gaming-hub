@@ -104,22 +104,31 @@ const AcademyUI=(() => {
   });
   document.addEventListener('paste',e=>{
     const text=e.clipboardData?.getData('text/plain')?.trim()||'';
-    // Intercept team codes only. Ordinary text/backup JSON pastes keep their
+    // Intercept team codes only. Ordinary text pastes keep their
     // normal behavior, including inside search fields and textareas.
     if(e.target.closest?.('#team-code')||!/^(?:01|02)[0-9a-f]*TFTSet\d+(?:_(?:Act2|Stage2_Revival))?$/i.test(text))return;
     e.preventDefault();void importCode(text);
   },true);
   bar.querySelector('#refresh-live-data').addEventListener('click',()=>void refreshData(plannedSet()));
-  document.addEventListener('carousel-backup-imported',()=>void refreshData(plannedSet()));
   document.addEventListener('carousel-new-game',()=>{intent++;feedback.textContent='';feedback.classList.remove('error');void refreshData();});
-  document.addEventListener('click',e=>{if(e.target.closest('[data-action="undo"],#apply-import')){intent++;feedback.textContent='';feedback.classList.remove('error');}},true);
+  document.addEventListener('click',e=>{if(e.target.closest('[data-action="undo"]')){intent++;feedback.textContent='';feedback.classList.remove('error');}},true);
+  document.getElementById('academy-tierlist').addEventListener('click',e=>{
+    e.preventDefault();
+    MetaReference.openPage('https://tftacademy.com/tierlist/comps','TFT Academy tierlist');
+  });
+  document.getElementById('paste-comp').addEventListener('click',()=>{
+    importGame.querySelector('form').reset();
+    importGame.querySelector('#team-code-error').textContent = '';
+    importGame.showModal();
+  });
   void refreshData(plannedSet());
   return {
     isChecking:()=>checking,
-    openImport() {
-      importGame.querySelector('form').reset();
-      importGame.querySelector('#team-code-error').textContent = '';
-      importGame.showModal();
+    cancelPending(){
+      intent++;
+      Academy.revision++;
+      controller?.abort();
+      controller=null;
     }
   };
 })();

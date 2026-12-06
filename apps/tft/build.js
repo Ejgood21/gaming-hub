@@ -25,9 +25,9 @@ const definitions = modules.map(name => {
 }).join(',\n');
 
 const screens = [
-  'augment-icon', 'icons', 'tracker', 'item-picker', 'settings', 'academy',
+  'augment-icon', 'icons', 'tracker', 'item-picker', 'item-controls', 'academy',
   'inventory', 'meta-live', 'meta-reference', 'board', 'dialogs', 'comp-finder',
-  'decision', 'augment', 'anvil', 'opener-guidance', 'emblem-explorer', 'utilities'
+  'decision', 'augment', 'anvil', 'opener-guidance', 'emblem-explorer', 'queue-sort'
 ].map(name => read(`src/ui/${name}.js`)).join('\n');
 
 const script = `
@@ -45,7 +45,6 @@ ${definitions}
     return loaded.get(id).exports;
   }
   const {loadSnapshots, readAcademyCache, refreshLiveData, fetchMetaTFT, fetchMetaEmblem} = require('./snapshots');
-  const Backup = require('./backup');
   const bytes = Uint8Array.from(atob('${embedded}'), c => c.charCodeAt(0));
   const embedded = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const fallback = await new Response(embedded).json();
