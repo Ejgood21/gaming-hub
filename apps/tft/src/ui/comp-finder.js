@@ -67,7 +67,7 @@
   document.addEventListener('click',e=>{
     const b=e.target.closest('[data-choose-comp]');if(!b||b.disabled)return;
     const dialog=b.closest('dialog');
-    const scrollToPlan=panel.contains(b)||dialog;
+    const scrollToPlan=panel.contains(b)||dialog||b.closest('#holder-advice');
     try{
       mutate(()=>{
         CompFinder.choose(state,b.dataset.chooseComp);
@@ -86,7 +86,11 @@
   const search=panel.querySelector('#explore-unit-search'),results=panel.querySelector('#explore-unit-results');
   function unitButton(c,attr='data-add-unit'){
     const selected=(state.currentUnits||[]).some(u=>u.apiName===c.apiName);
-    return `<button ${attr}="${esc(c.apiName)}" class="unit-pick cost-${c.cost}" ${attr==='data-toggle-unit'?`aria-pressed="${selected}"`:''} aria-label="${attr==='data-toggle-unit'&&selected?'Remove':'Add'} ${esc(c.name)}"><span>${IconUI.champion(c.apiName)}${selected?'<b>✓</b>':''}</span><span>${esc(c.name)}</span><small>${c.cost}g</small></button>`;
+    const goal=CompFinder.goalGuide(state);
+    const target=goal?.finalComp.find(u=>u.apiName===c.apiName);
+    const stars=state.currentUnits?.find(u=>u.apiName===c.apiName)?.stars||0;
+    const flag=target&&stars<(target.stars||1)?`<small class="goal-shop-flag" title="${esc(goal.title)}">${stars?'Upgrade':'Goal unit'}</small>`:'';
+    return `<button ${attr}="${esc(c.apiName)}" class="unit-pick cost-${c.cost}" ${attr==='data-toggle-unit'?`aria-pressed="${selected}"`:''} aria-label="${attr==='data-toggle-unit'&&selected?'Remove':'Add'} ${esc(c.name)}"><span>${IconUI.champion(c.apiName)}${selected?'<b>✓</b>':''}</span><span>${esc(c.name)}${flag}</span><small>${c.cost}g</small></button>`;
   }
   function drawSearch(){const q=Academy.normalizeName(search.value);results.hidden=!q;results.innerHTML=q?CompFinder.champions().filter(c=>Academy.normalizeName(c.name).includes(q)).slice(0,12).map(c=>unitButton(c)).join('')||'<p class="finder-note">No champions found.</p>':'';}
   function drawUnitDialog(){
@@ -139,7 +143,10 @@
   }
   function draw(){
     const comp=state.activeComp?.id||'';if(comp!==lastComp){exploring=false;lastComp=comp;}
-    panel.hidden=!!state.activeComp&&!exploring;mode.hidden=!state.activeComp;mode.textContent=exploring?'Back to plan':'Explore builds';mode.setAttribute('aria-pressed',String(exploring));
+    const automatic=state.activeComp?.automatic;
+    panel.hidden=!!state.activeComp&&!automatic&&!exploring;mode.hidden=!state.activeComp||automatic;mode.textContent=exploring?'Back to plan':'Explore builds';mode.setAttribute('aria-pressed',String(exploring));
+    unitsDialog.querySelector('h2').textContent=CompFinder.goalGuide(state)
+      ?`Shop flags · ${state.activeComp.title}`:'Your champions · live goal unavailable';
     planEditor.hidden=!panel.hidden;
     const editorParent=panel.hidden?planEditor:exploreInputs;
     if(boardEditor.parentElement!==editorParent){
@@ -148,11 +155,11 @@
     }
     drawBoard();
     document.querySelector('.centercol').classList.toggle('exploring-plan',!!state.activeComp&&exploring);
-    alternatives.hidden=!state.activeComp;
+    alternatives.hidden=!state.activeComp||automatic;
     const current=Academy.currentGuide(state),guide=current||Academy.guide(state);
     const tierOnly=!CompFinder.fitInputs(state).length;
     const fit=current&&CompFinder.evaluate(state,current);
-    compFit.hidden=!state.activeComp;
+    compFit.hidden=!state.activeComp||automatic;
     const tier=fit?.unlocked?'X · Unlocked':guide?.tier==='X'&&fit?'X · Situational':guide?.tier;
     compFit.innerHTML=tier?academyTierBadges(guide,tier):'';
     if(fit?.selectable)compFit.dataset.fitScore=fit.fitScore;

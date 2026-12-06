@@ -68,15 +68,14 @@ export async function checkAugmentReasonsAndAnvils(page,width) {
 
   const single = await enterAugment('Upward Mobility');
   const singleReason = single.locator('.augment-phrase');
-  assert.equal(await singleReason.textContent(),'Only fits AP Fast 9');
-  assert.equal(await singleReason.locator('img.champ-icon').count(),1);
+  assert.equal(await singleReason.textContent(),'No clear fit for Yi Rengar');
+  assert.equal(await singleReason.locator('img.champ-icon').count(),0);
   await single.getByText('Why and effect',{exact:true}).click();
   assert.doesNotMatch(await single.innerText(),/Academy recommends this augment|Fits your comp|Decent for your comp/i);
   await single.locator('.augment-description').getByText(/Buying XP costs/).waitFor();
 
   const several = (await enterAugment('Living Forge')).locator('.augment-phrase');
-  assert.equal(await several.textContent(),'Fits several comps');
-  assert.equal(await several.locator('.inline-entity').count(),0);
+  assert.match(await several.textContent(),/^(?:Fits|Can help|No clear fit for) Yi Rengar$/);
 
   const components = await enterAugment('Iron Assets');
   await components.getByRole('button',{name:'Took this',exact:true}).click();

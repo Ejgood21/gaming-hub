@@ -21,7 +21,7 @@ function readAcademyCache(raw, expectedSet, now = Date.now()) {
   const snapshot = JSON.parse(raw || 'null');
   const fetchedAt = Date.parse(snapshot?.fetchedAt);
   const age = now - fetchedAt;
-  return validAcademy(snapshot) && snapshot.set === expectedSet && age >= 0 && age < ACADEMY_TTL_MS
+  return validAcademy(snapshot) && (expectedSet===undefined||snapshot.set===expectedSet) && age >= 0 && age < ACADEMY_TTL_MS
     ? snapshot : null;
 }
 
@@ -109,7 +109,7 @@ function metaPatch(overall, items) {
 }
 
 async function fetchMetaTFT(unit, {fetchJSON, signal = AbortSignal.timeout(liveTimeout)}) {
-  const params = '?unit=' + encodeURIComponent(unit) + '&patch=current' + metaRankedFilters + '&permit_filter_adjustment=true';
+  const params = '?unit=' + encodeURIComponent(unit) + '&patch=current' + metaRankedFilters + '&permit_filter_adjustment=false';
   const unitDetail = metaHost + '/tft-stat-api/unit_detail_';
   const [overall, items] = await Promise.all([
     getJSON(fetchJSON, unitDetail + 'overall' + params, signal),
@@ -117,6 +117,9 @@ async function fetchMetaTFT(unit, {fetchJSON, signal = AbortSignal.timeout(liveT
   ]);
   if (overall?.unit !== unit || items?.unit !== unit || overall.tft_set !== items.tft_set) {
     throw new Error('MetaTFT returned a different champion or set');
+  }
+  if (overall.filter_adjustment?.override_applied || items.filter_adjustment?.override_applied) {
+    throw new Error('MetaTFT changed the requested rank filter');
   }
   return {overall, items, patch: metaPatch(overall, items)};
 }

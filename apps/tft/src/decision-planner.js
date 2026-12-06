@@ -7,7 +7,7 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
   return {
     same:(a,b)=>Academy.normalizeName(a||'')===Academy.normalizeName(b||''),
     copies:(ids,id)=>ids.filter(x=>x===id).length,
-    pending(plan,name){return plan.queue.filter(q=>!q.done&&this.same(q.champion,name));},
+    pending(plan,name){return plan.queue.filter(q=>!q.done&&!q.unlinked&&this.same(q.champion,name));},
     equipped(plan,name){return PlanAdvisor.equipped(plan,name).map(q=>q.item);},
     subtract(ids,owned){const out=[...ids];for(const id of owned){let at=out.indexOf(id);if(at<0)at=out.findIndex(x=>Academy.itemMatches(x,id));if(at<0)return null;out.splice(at,1);}return out;},
     commitments(plan,name){const pending=this.pending(plan,name).map(q=>q.item);return (plan.pivotIntents?.[Academy.normalizeName(name)]||[]).filter(id=>pending.includes(id));},
@@ -103,7 +103,7 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
       for(const action of result.actions){
         const b=action.choice;if(b.champion&&b.source==='meta')this.applyBuild(copy,b);
         for(const id of action.crafts){
-          const q=copy.queue.find(q=>!q.done&&q.item===id&&(b.uid?q.uid===b.uid:this.same(q.champion,b.champion)));
+          const q=copy.queue.find(q=>!q.done&&!q.unlinked&&q.item===id&&(b.uid?q.uid===b.uid:this.same(q.champion,b.champion)));
           if(!q||!Academy.canEquip(copy,q.champion,id)||!OfflineTracker.canCraft(copy.owned,byId[id]))return false;
           Tracker.complete(copy,q,byId[id]);
         }
@@ -153,7 +153,6 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
     },
     carousel(plan,groups=this.groups(plan)){
       const {allocation,planned,pivots}=this.carouselTargets(plan),needs=allocation.needs;
-      if(!allocation.rows.length)return this.discovery(plan);
       // Planned priorities must be scored exclusively against the current queue.
       // A craftable alternative must not boost a planned component's rank.
       const baselineGroups=groups.map(g=>({...g,options:g.options.filter(option=>option.source==='academy')}));
@@ -189,28 +188,10 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
       });
       return OfflineTracker.rankComponents(plan,rows);
     },
-    discovery(plan){
-      const candidates=CompFinder.ranked(plan).filter(r=>!r.blocked).slice(0,8);
-      const rows=componentOrder.slice(0,8).map(id=>{
-        let score=0;const items=new Set(),routes=[];
-        for(const r of candidates){
-          const pending=r.remaining||r.build.entries,pool={...plan.owned};let best=0;
-          for(const e of pending.slice(0,6)){
-            const recipe=byId[e.item]?.recipe||[];if(!recipe.includes(id))continue;
-            const need=OfflineTracker.recipeCounts(byId[e.item]);if((need[id]||0)<=(pool[id]||0))continue;
-            const after={...pool,[id]:(pool[id]||0)+1},ready=OfflineTracker.canCraft(after,byId[e.item]);
-            const value=ready?6:1;best=Math.max(best,value);items.add(e.item);
-          }
-          if(best){score+=best*(1+Math.max(0,r.fitScore)/100);routes.push(r.guide.title);}
-        }
-        return {id,score,gain:0,count:0,rank:99,items:[],routes,discovery:true,targets:[...items].map(item=>({item,source:'discovery'})),pivotTargets:[],finishes:[...items].map(item=>({item})),best:{actions:[]}};
-      });
-      return OfflineTracker.rankComponents(plan,rows);
-    },
     anvil(plan,type='ornns'){
-      if(type==='components')return this.carousel(plan).filter(r=>componentOrder.slice(0,8).includes(r.id)).map(r=>({...r,item:byId[r.id],component:true,champion:'',reason:r.count?'×'+r.count+' needed':r.discovery?'Flexible component':r.pivot?'For another build':'Not needed'}));
-      const guide=Academy.currentGuide(plan),ranked=guide?[]:CompFinder.ranked(plan).filter(r=>!r.blocked).slice(0,8);
-      const guides=guide?[guide]:ranked.map(r=>r.guide),names=[...new Set(guides.flatMap(g=>g.finalComp.map(u=>Academy.snapshot.champions.find(c=>c.apiName===u.apiName)?.name)).filter(Boolean))];
+      if(type==='components')return this.carousel(plan).filter(r=>componentOrder.slice(0,8).includes(r.id)).map(r=>({...r,item:byId[r.id],component:true,champion:'',reason:r.count?'×'+r.count+' needed':r.pivot?'For another build':'Not needed'}));
+      const guide=CompFinder.goalGuide(plan);
+      const guides=guide?[guide]:[],names=[...new Set(guides.flatMap(g=>g.finalComp.map(u=>Academy.snapshot.champions.find(c=>c.apiName===u.apiName)?.name)).filter(Boolean))];
       const bases=new Map(guides.map(g=>[g.id,Academy.build(g).entries]));
       return CompFinder.ownedCatalog().filter(i=>i.type===type).map(item=>{
         let best={score:0,champion:'',reason:'No supported match',guide:null};
@@ -225,7 +206,6 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
             const endorsed=item.recommendedChampions?.includes(u.apiName);
             let score=exact?55:alt?47:endorsed?32:0,reason=exact?'Academy target':alt?'Academy alternate':endorsed?'Academy item guide':'No supported match';
             if(!score)continue;
-            if(!guide){const fit=ranked.find(r=>r.guide.id===g.id);score+=Math.max(-15,Math.min(20,(fit?.fitScore||0)/4));}
             if(u.apiName===g.mainChampion?.apiName)score+=3;
             if(score>best.score)best={score,champion:name,reason,guide:g};
           }

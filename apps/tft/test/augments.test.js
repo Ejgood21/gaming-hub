@@ -68,7 +68,7 @@ test('the reported 2-1 offers show named verdicts on the cards and a named pick 
   assert.deepEqual(renderedOffers({plan,...model}), {
     banner:'Take Buried Treasures III',
     cards:[
-      ['take','Take Buried Treasures III','Fits several comps'],
+      ['take','Take Buried Treasures III','Can help Yi Rengar'],
       ['avoid','Do not take Jeweled Lotus I','Wrong round — Academy lists it for 3-2 and 4-2'],
       ['decent',"Decent: Pandora's Items",'Can help Yi Rengar']
     ]
@@ -81,7 +81,7 @@ test('a same-rarity Academy alternative produces a named blue reroll card', () =
     cards:[
       ['reroll','Reroll: Deadlier Caps','Reroll this one'],
       ['decent','Decent: Flowing Tears','Can help AP Fast 9'],
-      ['avoid','Do not take Kingslayer','No clear fit']
+      ['avoid','Do not take Kingslayer','No clear fit for AP Fast 9']
     ]
   });
 });
@@ -105,7 +105,7 @@ test('augment verdicts distinguish the pick, decent fit, eligible rerolls and un
   assert.equal(invalid.phrase, 'Wrong round — Academy lists it for 2-1');
 });
 
-test('a different selected comp overrides a contextual take for an exclusive Academy offer', () => {
+test('the goal’s contextual fit is independent of endorsements for other comps', () => {
   const {Academy, plan, AugmentAdvisor} = setup([mobility,tears,kingslayer]);
   const [endorsing] = Academy.snapshot.guides;
   const selected = {...endorsing,id:'other',title:'Other Fast 9',augments:[]};
@@ -114,9 +114,9 @@ test('a different selected comp overrides a contextual take for an exclusive Aca
 
   const comparison = AugmentAdvisor.compare(plan);
   assert.equal(comparison.rows[0].contextual,true);
-  assert.equal(comparison.rows[0].phrase,'Only fits AP Fast 9');
-  assert.deepEqual(verdicts(comparison),['avoid','take','avoid']);
-  assert.equal(comparison.message,'Take Flowing Tears');
+  assert.equal(comparison.rows[0].phrase,'Can help Other Fast 9');
+  assert.deepEqual(verdicts(comparison),['take','decent','avoid']);
+  assert.equal(comparison.message,'Take Upward Mobility');
 
   const another = {...endorsing,id:'third',title:'Another Comp'};
   Academy.useSnapshot({...Academy.snapshot,guides:[endorsing,selected,another]});
@@ -141,7 +141,7 @@ test('Cybernetic Implants warns a saved AP Lillia comp even with Academy and com
   assert.equal(early.offRound,true);
   assert.match(early.reasons[0].text,/3-2 and 4-2/);
   assert.deepEqual(renderedOffers({plan,Academy,AugmentAdvisor,CompFinder}).cards,[
-    ['avoid','Do not take Cybernetic Implants',"Attack Damage doesn't help this AP comp · Fits several comps"]
+    ['avoid','Do not take Cybernetic Implants',"Attack Damage doesn't help this AP comp"]
   ]);
 
   plan.augmentOffers.round = 1;
@@ -164,13 +164,13 @@ test('an Ability Power augment cannot be the pick for Yi Rengar even when Academ
   assert.equal(result.best,undefined);
 });
 
-test('broader Academy backing follows a reason about the selected comp', () => {
+test('endorsements for other comps do not stand in for goal fit', () => {
   const {Academy, AugmentAdvisor, plan} = setup([kingslayer,'','']);
   const others = academy.guides.slice(0,3).map(guide=>({...guide,augments:[{apiName:kingslayer}]}));
   Academy.useSnapshot({...Academy.snapshot,guides:[plan.activeComp.guide,...others]});
   const [row] = AugmentAdvisor.compare(plan).rows;
   assert.equal(row.verdict,'avoid');
-  assert.equal(row.phrase,'No clear fit for this comp · Fits several comps');
+  assert.equal(row.phrase,'No clear fit for AP Fast 9');
 });
 
 test('taking a named grant receives an outstanding target without spending components', () => {

@@ -87,7 +87,8 @@ export async function checkNewGame(page, patch, champion) {
   await live();
 
   assert.equal(await persisted(),null);
-  assert.equal(await page.locator('#queue .qcard, #completed .completeitem, .current-unit, #chosen-augments [data-edit-augment], #shopping [aria-pressed="true"]').count(),0);
+  assert.match(await page.locator('#goal-title').textContent(),/^Goal: .+ — best fit on your items$/);
+  assert.equal(await page.locator('#completed .completeitem, .current-unit, #chosen-augments [data-edit-augment], #shopping [aria-pressed="true"]').count(),0);
   assert.ok((await page.locator('#bench output').allTextContents()).every(count=>count==='0'));
   assert.equal(await page.locator('#component-toggle').getAttribute('aria-expanded'),'false');
   assert.equal(await page.locator('#comp-feedback').textContent(),'');

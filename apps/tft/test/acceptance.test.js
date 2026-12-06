@@ -581,8 +581,8 @@ test('Lucky Gloves and Flowing Tears get the same contextual verdict for needed 
   assert.equal(backed.best.augment.name,'Upward Mobility');
   assert.equal(backed.best.reasons[0].text,'Fits AP Fast 9');
   const unannotated = AugmentAdvisor.compare(plan({activeComp:{guide:apFast9}}),{round:0,ids:['DA_FlowingTears','',''],seen:[]});
-  assert.equal(unannotated.rows[0].phrase,'Can help AP Fast 9');
-  assert.equal(unannotated.rows[0].contextual,true);
+  assert.equal(unannotated.rows[0].phrase,'No clear fit for AP Fast 9');
+  assert.equal(unannotated.rows[0].contextual,false);
   assert.notEqual(unannotated.action,'take');
 });
 

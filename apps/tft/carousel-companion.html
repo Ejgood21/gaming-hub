@@ -455,6 +455,20 @@
   .craft-chip{flex-basis:90px}
   .craft-chip .craft-item-name{width:100%}
 }
+
+.goal-title{margin:0 0 9px;color:#e4d5a8;font-weight:650;overflow-wrap:anywhere}
+#holder-advice:not([hidden]){display:grid;gap:8px;margin-bottom:10px}
+.holder-advice-card{padding:12px;display:grid;gap:8px;min-width:0}
+.holder-advice-title{display:flex;align-items:center;gap:9px}
+.holder-advice-title h3{margin:0;font-size:15px;line-height:1.25}
+.holder-advice-title span,.holder-advice-stats,.holder-advice-reason,.holder-advice-message{font-size:12px;color:#bdcad9;margin:0}
+.holder-advice-build{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.holder-advice-build>span{display:flex;align-items:center;gap:6px;font-size:11px;line-height:1.2;overflow-wrap:anywhere}
+.holder-advice-build .icon{width:28px;height:28px;flex:none}
+.holder-advice-card>button{justify-self:start;min-height:44px}
+.manual-queue-heading{margin:12px 0 6px;color:#a5b4c2;font-size:12px}
+.unit-pick small.goal-shop-flag{display:block;color:#e4d5a8}
+@media(max-width:550px){.holder-advice-build>span{flex-direction:column;align-items:flex-start}}
 </style>
 </head>
 <body>
@@ -758,12 +772,6 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
     radiant:'radiants', 'radiant item':'radiants', emblem:'emblems'
   };
   const completedTypes = new Set(['craftables','radiants','ornns','emblems']);
-  const sameComp = (left,right) => !!right&&((right.id&&left.id===right.id)||left.title===right.title);
-
-  function endorsingComps(augment, options) {
-    const ids=options.find(option=>option.ids.includes(augment.apiName))?.ids||[augment.apiName];
-    return Academy.snapshot.guides.filter(guide=>ids.some(id=>augmentFit.recommendation(guide,id)));
-  }
 
   function pluralItemName(name) {
     return name.replace(/(\w+)(?= of |$)/i, '$1s');
@@ -817,11 +825,13 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
     referenceVerdict(entry,plan){
       if(!entry.item)return {verdict:'avoid',verdictLine:'Do not take '+entry.name,
         phrase:'Outside the current augment pool'};
-      const guide=Academy.currentGuide(plan);
-      const fits=guide?.mainItem?.apiName===entry.item||
-        [...(guide?.finalComp||[]),...(guide?.altBuilds||[])].some(unit=>unit.items.includes(entry.item));
+      const guide=CompFinder.goalGuide(plan);
+      if(!guide)return {verdict:'unavailable',verdictLine:'No live verdict for '+entry.name,
+        phrase:'Live goal unavailable'};
+      const fits=guide.mainItem?.apiName===entry.item||
+        [...guide.finalComp,...(guide.altBuilds||[])].some(unit=>unit.items.includes(entry.item));
       return {verdict:fits?'take':'avoid',verdictLine:(fits?'Take ':'Do not take ')+entry.name,
-        phrase:fits?'Emblem fits your comp':guide?'Emblem is outside your plan':'Emblem · choose a comp to check fit'};
+        phrase:fits?'Emblem fits your comp':'Emblem is outside your plan'};
     },
     searchNotice(query){
       const term=Academy.normalizeName(query);
@@ -830,19 +840,22 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
       return matches?'No remaining matches for this offer.':'Limited evidence · No TFT Academy entry matches this name.';
     },
     context(plan){
-      const guide=Academy.currentGuide(plan)||Academy.guide(plan)||plan.activeComp;
-      const ranked=CompFinder.ranked(plan);
-      const routes=ranked.filter(r=>!r.blocked).slice(0,8);
-      const primary=guide?ranked.find(r=>r.guide.id===guide.id):routes[0];
-      const targets=guide&&plan.queue.length?plan.queue.filter(q=>!q.done):primary?.remaining||[];
-      const placed=guide?plan.queue.filter(q=>q.done).map(q=>q.item):primary?.placements.map(p=>p.item)||[];
+      const guide=CompFinder.goalGuide(plan);
+      const goalPlan=Academy.requireLive?CompFinder.goalPlan(plan):plan;
+      const primary=!plan.activeComp&&CompFinder.ranked(plan).find(row=>!row.blocked);
       const fitGuide=guide||primary?.guide;
-      return {guide,fitGuide,routes,ranked,held:this.held(plan),
-        fit:augmentFit.context(plan,fitGuide,targets,placed),
-        needs:Tracker.allocate(plan,DATA.items).needs};
+      const targets=guide
+        ? goalPlan.queue.filter(q=>!q.done)
+        : primary?.remaining||[];
+      const holders=Academy.equipment(goalPlan);
+      const names=new Set((guide?.finalComp||[]).map(unit=>Academy.snapshot.champions.find(c=>c.apiName===unit.apiName)?.name));
+      const placed=guide?goalPlan.queue.filter(q=>q.done&&names.has(holders.get(q.uid))).map(q=>q.item):
+        primary?.placements.map(p=>p.item)||[];
+      return {guide:fitGuide,held:this.held(plan),fit:augmentFit.context(plan,fitGuide,targets,placed),
+        needs:Tracker.allocate({...goalPlan,queue:targets},DATA.items).needs};
     },
     evaluate(augment,ctx,round){
-      const {guide,fitGuide,routes,ranked,held,fit,needs}=ctx;
+      const {guide,held,fit,needs}=ctx;
       if(held.includes(augment.apiName))return {augment,reasons:[{text:'Already selected'}],invalid:true};
       const mismatch=guide&&augmentFit.damageMismatch(augment,fit);
       if(!this.eligible(augment,round))return {
@@ -850,15 +863,12 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
         rounds:augment.stages.map(stage=>stages.indexOf(stage)).filter(index=>index>=0)
       };
       if(mismatch)return {augment,mismatch,score:0,reasons:[{text:mismatch}]};
+      if(!guide)return {augment,score:0,reasons:[{text:'Live goal unavailable'}]};
 
-      const {apiName:id,description:text}=augment;
-      const endorses=g=>augmentFit.recommendation(g,id);
-      const route=guide?null:routes.find(row=>endorses(row.guide))||
-        ranked.find(row=>row.missingAugment===id&&!row.missingEmblems.length&&endorses(row.guide));
-      const matchedGuide=route?.guide||fitGuide;
-      const match=augmentFit.score(augment,matchedGuide,fit);
+      const {description:text}=augment;
+      const match=augmentFit.score(augment,guide,fit);
       const reasons=[{text:match.academy ?
-        `Fits ${matchedGuide.title}` :
+        `Fits ${guide.title}` :
         match.points?`${match.text}${match.detail?' · '+match.detail:''}`:match.text}];
       let score=match.points;
       if(/cannot choose your carousel/i.test(text)&&Object.values(needs).some(n=>n.count>0)){
@@ -868,33 +878,31 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
       if(/omnivamp/i.test(text)&&/omnivamp/i.test(prior)){
         score-=1;reasons.push({text:'Already have an Omnivamp augment'});
       }
-      return {augment,score,academy:match.academy,contextual:!match.academy&&match.points>0,matchedGuide,reasons};
+      return {augment,score,academy:match.academy,contextual:!match.academy&&match.points>0,reasons};
     },
     compare(plan,offers=this.ensure(plan)){
       const ctx=this.context(plan),round=offers.round;
-      const options=CompFinder.augmentOptions(stages[round]);
       const selected=ctx.guide;
-      const target=selected||ctx.fitGuide;
       const rows=offers.ids.flatMap((id,slot)=>{
         const augment=CompFinder.augment(id);
         if(!augment)return [];
-        const endorsers=endorsingComps(augment,options);
-        const comps=[...new Map(endorsers.filter(guide=>guide.title).map(guide=>[guide.title,guide])).values()];
-        const onlyOtherComp=comps.length===1&&!endorsers.some(guide=>sameComp(guide,target));
-        return [{...this.evaluate(augment,ctx,round),slot,comps,onlyOtherComp,otherSelectedComp:!!(selected&&onlyOtherComp)}];
+        return [{...this.evaluate(augment,ctx,round),slot}];
       });
       const valid=rows.filter(r=>!r.invalid&&!r.offRound).sort((a,b)=>
         Number(!!b.academy)-Number(!!a.academy)||b.score-a.score||a.slot-b.slot);
       const allEntered=offers.ids.every(Boolean)&&rows.length===offers.ids.length;
-      const best=valid.find(row=>!row.mismatch&&!row.otherSelectedComp),rerolls=[];
+      const best=selected&&valid.find(row=>!row.mismatch),rerolls=[];
       let action='enter',message='Enter your three offers';
-      if(best?.academy){
+      if(!selected&&rows.length){
+        action='unknown';
+        message='Live goal unavailable for these offers.';
+      }else if(best?.academy){
         action='take';
       }else if(allEntered&&valid.length){
         if(best&&valid.length===rows.length){
           const alternatives=this.available(plan,offers).filter(a=>this.eligible(a,round))
             .map(a=>this.evaluate(a,ctx,round)).filter(r=>r.academy);
-          for(const row of valid.filter(r=>!r.mismatch&&!r.contextual&&!r.otherSelectedComp)){
+          for(const row of valid.filter(r=>!r.mismatch&&!r.contextual)){
             const example=alternatives.find(r=>r.augment.tier===row.augment.tier);
             if(example)rerolls.push({slot:row.slot,reason:`Same-rarity option · ${example.augment.name}`});
           }
@@ -916,28 +924,25 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
       }
       for(const row of rows){
         const top=row===best&&(action==='take'||action==='lean');
-        row.verdict=row.invalid||row.offRound||row.mismatch||row.otherSelectedComp?'avoid':
+        row.verdict=!selected&&!row.invalid&&!row.offRound?'unavailable':
+          row.invalid||row.offRound||row.mismatch?'avoid':
           top?'take':
           rerolls.some(r=>r.slot===row.slot)?'reroll':
           row.academy||row.contextual?'decent':'avoid';
-        row.verdictLine=verdictPrefixes[row.verdict]+row.augment.name;
+        row.verdictLine=(verdictPrefixes[row.verdict]||'No live verdict for ')+row.augment.name;
         row.phrase=row.mismatch||(row.offRound?`Wrong round — Academy lists it for ${row.augment.stages.join(' and ')}`:
           row.invalid?'Already taken':
           row.verdict==='reroll'?'Reroll this one':'No clear fit');
-        if(row.invalid||row.offRound&&!row.mismatch)continue;
-        const endorsers=row.mismatch?row.comps.filter(comp=>!sameComp(comp,selected)):row.comps;
-        const comps=endorsers.length?endorsers:row.contextual&&row.matchedGuide?.title?[row.matchedGuide]:[];
-        if(!comps.length)continue;
-        if(row.mismatch)row.fitLead=row.mismatch;
-        else if(selected&&endorsers.length&&!row.academy&&!row.contextual&&!row.onlyOtherComp)row.fitLead='No clear fit for this comp';
-        row.fitPrefix=row.onlyOtherComp&&!row.mismatch?'Only fits':endorsers.length?'Fits':'Can help';
-        row.fitComps=comps.length<=2?comps:[];
-        const broaderFit=row.fitPrefix+' '+(row.fitComps.map(comp=>comp.title).join(' · ')||'several comps');
-        row.phrase=row.fitLead?`${row.fitLead} · ${broaderFit}`:broaderFit;
-        if(!row.mismatch&&!row.contextual&&endorsers.length)row.reasons[0]={text:row.phrase};
+        if(row.invalid||row.offRound||row.mismatch||row.verdict==='reroll')continue;
+        if(!selected)row.phrase='Live goal unavailable';
+        else if(row.academy||row.contextual){
+          row.fitPrefix=row.academy?'Fits':'Can help';
+          row.fitComps=[selected];
+          row.phrase=`${row.fitPrefix} ${selected.title}`;
+        }else row.phrase=`No clear fit for ${selected.title}`;
       }
       if(action==='take'||action==='lean')message=best.verdictLine;
-      return {rows,best,action,message,rerolls,round};
+      return {rows,best,action,message,rerolls,round,goal:selected};
     },
     anvilType(augment){
       for(const sentence of (augment?.description||'').split(/[.!?\n]+/)){
@@ -1351,6 +1356,27 @@ module.exports = function createCompFinder(model) {
         fitScore,componentScore,itemScore,emblemBonus,primaryEmblem,reasons,selectable:!!build.entries.length&&!build.missing.length};
     },
     tierRank(tier){return academyTier(tier).rank;},
+    goalGuide(plan){
+      if(Academy.requireLive&&plan.activeComp?.patch!==Academy.snapshot.patch)return;
+      return Academy.currentGuide(plan);
+    },
+    goalPlan(plan){
+      const guide=this.goalGuide(plan);
+      if(!guide)return {...plan,queue:plan.queue.filter(q=>q.done)};
+      const roster=new Set([...guide.finalComp,...(guide.earlyComp||[])]
+        .map(u=>MetaBuilds.champion(u.apiName)?.name).filter(Boolean));
+      return {...plan,queue:plan.queue.filter(q=>q.done||
+        !q.unlinked&&roster.has(q.champion)&&(!q.sourceComp||q.sourceComp===guide.title))};
+    },
+    autoGoal(plan){
+      if(plan.activeComp||!Academy.live)return false;
+      const best=this.ranked(plan,{tierOnly:!this.fitInputs(plan).length}).find(row=>!row.blocked);
+      if(!best)return false;
+      const manual=plan.queue.filter(q=>!q.done).map(q=>({...q,unlinked:true}));
+      this.choose(plan,best.guide.id,{automatic:true});
+      plan.queue.push(...manual);
+      return true;
+    },
     fitInputs(plan){
       const inputs=[];
       if(plan.queue.some(q=>q.done&&byId[q.item])||componentOrder.some(id=>plan.owned[id]>0))inputs.push('items');
@@ -1408,7 +1434,7 @@ module.exports = function createCompFinder(model) {
         const seen=new Set();beam=next.sort((a,b)=>b.score-a.score||b.used.length-a.used.length||b.ready.length-a.ready.length).filter(s=>{const key=componentOrder.map(c=>s.pool[c]||0).join(',');if(seen.has(key))return false;seen.add(key);return true;}).slice(0,40);
       }return beam[0];
     },
-    choose(plan,id){
+    choose(plan,id,{automatic=false}={}){
       if(!Academy.isCurrent())throw new Error('Refresh live data to choose a current comp.');
       const guide=Academy.snapshot.guides.find(g=>g.id===id);if(!guide)throw new Error('This comp is no longer available.');
       const fit=this.evaluate(plan,guide);if(!fit.selectable)throw new Error('This guide’s items are not available yet.');
@@ -1417,8 +1443,8 @@ module.exports = function createCompFinder(model) {
       // discovery. Empty holder fields adopt the suggested destination.
       for(const p of fit.placements){const q=plan.queue.find(q=>q.uid===p.uid);if(q&&!q.champion)q.champion=p.champion;}
       const completed=plan.queue.filter(q=>q.done);
-      plan.queue=[...completed,...fit.remaining.map((e,n)=>({...e,uid:crypto.randomUUID(),recommendedOrder:n,done:false,used:{},usedSources:{},academyItem:e.item,planSource:e.planSource||'academy'}))];
-      plan.pivotIntents={};plan.activeComp={guide:Academy.cleanGuide(guide),id:guide.id,title:guide.title,code:'',patch:Academy.snapshot.patch,itemPriority:Academy.priorities(guide)};
+      plan.queue=[...completed,...fit.remaining.map((e,n)=>({...e,uid:crypto.randomUUID(),recommendedOrder:n,done:false,used:{},usedSources:{},academyItem:e.item,planSource:e.planSource||'academy',sourceComp:guide.title}))];
+      plan.pivotIntents={};plan.activeComp={guide:Academy.cleanGuide(guide),id:guide.id,title:guide.title,code:'',patch:Academy.snapshot.patch,itemPriority:Academy.priorities(guide),automatic};
       return {pending:fit.remaining.length,covered:fit.placements.length};
     }
   };
@@ -1435,7 +1461,7 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
   return {
     same:(a,b)=>Academy.normalizeName(a||'')===Academy.normalizeName(b||''),
     copies:(ids,id)=>ids.filter(x=>x===id).length,
-    pending(plan,name){return plan.queue.filter(q=>!q.done&&this.same(q.champion,name));},
+    pending(plan,name){return plan.queue.filter(q=>!q.done&&!q.unlinked&&this.same(q.champion,name));},
     equipped(plan,name){return PlanAdvisor.equipped(plan,name).map(q=>q.item);},
     subtract(ids,owned){const out=[...ids];for(const id of owned){let at=out.indexOf(id);if(at<0)at=out.findIndex(x=>Academy.itemMatches(x,id));if(at<0)return null;out.splice(at,1);}return out;},
     commitments(plan,name){const pending=this.pending(plan,name).map(q=>q.item);return (plan.pivotIntents?.[Academy.normalizeName(name)]||[]).filter(id=>pending.includes(id));},
@@ -1531,7 +1557,7 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
       for(const action of result.actions){
         const b=action.choice;if(b.champion&&b.source==='meta')this.applyBuild(copy,b);
         for(const id of action.crafts){
-          const q=copy.queue.find(q=>!q.done&&q.item===id&&(b.uid?q.uid===b.uid:this.same(q.champion,b.champion)));
+          const q=copy.queue.find(q=>!q.done&&!q.unlinked&&q.item===id&&(b.uid?q.uid===b.uid:this.same(q.champion,b.champion)));
           if(!q||!Academy.canEquip(copy,q.champion,id)||!OfflineTracker.canCraft(copy.owned,byId[id]))return false;
           Tracker.complete(copy,q,byId[id]);
         }
@@ -1581,7 +1607,6 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
     },
     carousel(plan,groups=this.groups(plan)){
       const {allocation,planned,pivots}=this.carouselTargets(plan),needs=allocation.needs;
-      if(!allocation.rows.length)return this.discovery(plan);
       // Planned priorities must be scored exclusively against the current queue.
       // A craftable alternative must not boost a planned component's rank.
       const baselineGroups=groups.map(g=>({...g,options:g.options.filter(option=>option.source==='academy')}));
@@ -1617,28 +1642,10 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
       });
       return OfflineTracker.rankComponents(plan,rows);
     },
-    discovery(plan){
-      const candidates=CompFinder.ranked(plan).filter(r=>!r.blocked).slice(0,8);
-      const rows=componentOrder.slice(0,8).map(id=>{
-        let score=0;const items=new Set(),routes=[];
-        for(const r of candidates){
-          const pending=r.remaining||r.build.entries,pool={...plan.owned};let best=0;
-          for(const e of pending.slice(0,6)){
-            const recipe=byId[e.item]?.recipe||[];if(!recipe.includes(id))continue;
-            const need=OfflineTracker.recipeCounts(byId[e.item]);if((need[id]||0)<=(pool[id]||0))continue;
-            const after={...pool,[id]:(pool[id]||0)+1},ready=OfflineTracker.canCraft(after,byId[e.item]);
-            const value=ready?6:1;best=Math.max(best,value);items.add(e.item);
-          }
-          if(best){score+=best*(1+Math.max(0,r.fitScore)/100);routes.push(r.guide.title);}
-        }
-        return {id,score,gain:0,count:0,rank:99,items:[],routes,discovery:true,targets:[...items].map(item=>({item,source:'discovery'})),pivotTargets:[],finishes:[...items].map(item=>({item})),best:{actions:[]}};
-      });
-      return OfflineTracker.rankComponents(plan,rows);
-    },
     anvil(plan,type='ornns'){
-      if(type==='components')return this.carousel(plan).filter(r=>componentOrder.slice(0,8).includes(r.id)).map(r=>({...r,item:byId[r.id],component:true,champion:'',reason:r.count?'×'+r.count+' needed':r.discovery?'Flexible component':r.pivot?'For another build':'Not needed'}));
-      const guide=Academy.currentGuide(plan),ranked=guide?[]:CompFinder.ranked(plan).filter(r=>!r.blocked).slice(0,8);
-      const guides=guide?[guide]:ranked.map(r=>r.guide),names=[...new Set(guides.flatMap(g=>g.finalComp.map(u=>Academy.snapshot.champions.find(c=>c.apiName===u.apiName)?.name)).filter(Boolean))];
+      if(type==='components')return this.carousel(plan).filter(r=>componentOrder.slice(0,8).includes(r.id)).map(r=>({...r,item:byId[r.id],component:true,champion:'',reason:r.count?'×'+r.count+' needed':r.pivot?'For another build':'Not needed'}));
+      const guide=CompFinder.goalGuide(plan);
+      const guides=guide?[guide]:[],names=[...new Set(guides.flatMap(g=>g.finalComp.map(u=>Academy.snapshot.champions.find(c=>c.apiName===u.apiName)?.name)).filter(Boolean))];
       const bases=new Map(guides.map(g=>[g.id,Academy.build(g).entries]));
       return CompFinder.ownedCatalog().filter(i=>i.type===type).map(item=>{
         let best={score:0,champion:'',reason:'No supported match',guide:null};
@@ -1653,7 +1660,6 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
             const endorsed=item.recommendedChampions?.includes(u.apiName);
             let score=exact?55:alt?47:endorsed?32:0,reason=exact?'Academy target':alt?'Academy alternate':endorsed?'Academy item guide':'No supported match';
             if(!score)continue;
-            if(!guide){const fit=ranked.find(r=>r.guide.id===g.id);score+=Math.max(-15,Math.min(20,(fit?.fitScore||0)/4));}
             if(u.apiName===g.mainChampion?.apiName)score+=3;
             if(score>best.score)best={score,champion:name,reason,guide:g};
           }
@@ -1768,6 +1774,101 @@ module.exports = function createEmblemExplorer({Academy, academyTier}) {
 };
 
 },
+"./holder-advisor": (module, require) => {
+'use strict';
+
+module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds}) {
+  const playable=new Set();
+  let snapshot;
+  function playableUnits(){
+    if(snapshot!==Academy.snapshot){
+      snapshot=Academy.snapshot;
+      playable.clear();
+      for(const unit of CompFinder.champions())playable.add(unit.apiName);
+    }
+    return playable;
+  }
+  function roster(guide){
+    const known=playableUnits();
+    return [...new Set(guide.finalComp.map(u=>u.apiName))].filter(unit=>known.has(unit));
+  }
+  function scan(units,item,request,compare){
+    const missing=units.filter(unit=>!MetaBuilds.dataFor({champion:unit}));
+    if(missing.length)return {status:request(missing)};
+    const match=MetaBuilds.bestHolder(units,item,compare);
+    return {status:!match&&MetaBuilds.hasUnmappedHolderBuild(units,item)?'unavailable':'checked',match};
+  }
+  const unitsIn=rows=>[...new Set(rows.flatMap(row=>roster(row.guide)))];
+  return {
+    items(plan,goal,ranked){
+      const emblems=new Set(Academy.snapshot.items.filter(i=>i.type==='emblems').map(i=>i.apiName));
+      const planned=goal?Academy.build(goal).entries:[];
+      const tracked=CompFinder.goalPlan(plan).queue.filter(q=>!q.done||
+        q.sourceComp===goal?.title&&!q.unlinked);
+      for(const q of tracked){
+        const at=planned.findIndex(e=>e.champion===q.champion&&e.item===(q.academyItem||q.item));
+        if(at>=0)planned.splice(at,1);
+      }
+      planned.push(...tracked);
+      const items=new Map();
+      for(const q of plan.queue.filter(q=>q.done)){
+        const apiName=Academy.itemInfo(q.item)?.apiName;
+        const emblem=emblems.has(apiName);
+        if(emblem&&!ranked.some(({guide})=>Academy.emblemHolders(guide,apiName,emblems).length)){
+          items.set(q.item,true);
+          continue;
+        }
+        // Consume one planned copy per receipt, including radiant upgrades.
+        let at=planned.findIndex(e=>e.uid===q.uid);
+        if(at<0)at=planned.findIndex(e=>Academy.itemMatches(e.item,q.item));
+        if(at>=0)planned.splice(at,1);
+        else if(goal)items.set(q.item,false);
+      }
+      return items;
+    },
+    find(item,emblem,goal,ranked,request){
+      const candidates=ranked.filter(row=>!row.blocked&&row.guide.id!==goal?.id);
+      if(!emblem){
+        if(!goal)return {status:'unavailable'};
+        const own=scan(roster(goal),item,request);
+        if(own.status!=='checked'||own.match)return {...own,guide:goal};
+        const fallback=scan(unitsIn(candidates),item,request);
+        if(fallback.status!=='checked')return fallback;
+        if(!fallback.match)return {status:'none'};
+        return {...fallback,guide:candidates.find(row=>roster(row.guide).includes(fallback.match.unit)).guide};
+      }
+
+      // A pivot must be actionable. Compare comp tier and owned item fit
+      // before allowing MetaTFT holder tier and sample size to break a tie.
+      if(goal){
+        const selected=ranked.find(row=>row.guide.id===goal.id);
+        if(selected&&!selected.blocked)candidates.push(selected);
+      }
+      const tier=row=>CompFinder.tierRank(row.guide.tier);
+      const fit=row=>Math.min(96,row.itemScore)+Math.min(36,row.componentScore);
+      const compareFit=(a,b)=>tier(a)-tier(b)||fit(b)-fit(a);
+      candidates.sort(compareFit);
+      const compareBuild=MetaBuilds.compareEmblemHolders;
+      for(let start=0;start<candidates.length;){
+        let end=start+1;
+        while(end<candidates.length&&compareFit(candidates[start],candidates[end])===0)end++;
+        const group=candidates.slice(start,end);
+        const result=scan(unitsIn(group),item,request,compareBuild);
+        if(result.status!=='checked')return result;
+        if(result.match)return {...result,guide:group.find(row=>roster(row.guide).includes(result.match.unit)).guide};
+        start=end;
+      }
+      // A global no-use claim requires checking playable units outside the
+      // actionable comps too, including units exclusive to gated comps.
+      const checked=new Set(unitsIn(candidates));
+      const outside=scan([...playableUnits()].filter(unit=>!checked.has(unit)),item,request,compareBuild);
+      if(outside.status!=='checked')return outside;
+      return {status:outside.match?'outside':'none'};
+    }
+  };
+};
+
+},
 "./loot-tracker": (module, require) => {
 'use strict';
 
@@ -1816,7 +1917,9 @@ const {decodeMetaSnapshot} = require('./snapshots');
 module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker, PivotPlanner, meta}) {
   const cache=new Map();
   const freshness=15*60000;
+  const isReferenceBuild=b=>['S','A'].includes(b.tier)&&!b.items.includes('TFT_Emblem_CHANGEME');
   const compareReference=(a,b)=>'SA'.indexOf(a.tier)-'SA'.indexOf(b.tier)||b.score-a.score||b.games-a.games;
+  const compareEmblemHolders=(a,b)=>'SA'.indexOf(a.tier)-'SA'.indexOf(b.tier)||b.games-a.games||b.score-a.score;
   const key=entry=>JSON.stringify([entry.unit,entry.set,entry.patch]);
   const remember=(entry,source)=>{
     const id=key(entry),prior=cache.get(id);
@@ -1888,7 +1991,7 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
     referenceBuilds(name,data=this.find(name,true)?.entry){
       if(!this.isCurrentSet(data)||data.unit!==this.champion(name)?.apiName)return [];
       const seen=new Set();
-      return data.builds.filter(b=>['S','A'].includes(b.tier))
+      return data.builds.filter(isReferenceBuild)
         .sort(compareReference)
         .flatMap(b=>{
           const ids=b.items.map(id=>Academy.itemMap.get(id));
@@ -1899,13 +2002,21 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
           return [{...b,ids,stalePatch:!this.isCompatible(data)}];
         });
     },
-    bestHolder(units,item){
+    hasUnmappedHolderBuild(units,item){
+      return units.some(unit=>this.dataFor({champion:unit})?.builds.some(build=>{
+        if(!isReferenceBuild(build))return false;
+        const ids=build.items.map(id=>Academy.itemMap.get(id));
+        return ids.includes(item)&&ids.some(id=>!byId[id]);
+      }));
+    },
+    compareEmblemHolders,
+    bestHolder(units,item,compare=compareReference){
       return units.flatMap(unit=>{
         const data=this.dataFor({champion:unit});
         if(!data)return [];
-        const build=this.referenceBuilds(unit,data).find(b=>b.ids.includes(item));
+        const build=this.referenceBuilds(unit,data).filter(b=>b.ids.includes(item)).sort(compare)[0];
         return build?[{unit,build}]:[];
-      }).sort((a,b)=>compareReference(a.build,b.build))[0];
+      }).sort((a,b)=>compare(a.build,b.build))[0];
     },
     champion(name){
       if(!name)return;
@@ -1984,6 +2095,7 @@ const createQuickImport = require('./quick-import');
 const createMetaBuilds = require('./meta-builds');
 const createPlanAdvisor = require('./plan-advisor');
 const createCompFinder = require('./comp-finder');
+const createHolderAdvisor = require('./holder-advisor');
 const createDecisionPlanner = require('./decision-planner');
 const createAugmentAdvisor = require('./augment-advisor');
 const createEmblemExplorer = require('./emblem-explorer');
@@ -2009,6 +2121,7 @@ module.exports = function createModel({core, academy, meta, secondaryTiers, requ
   model.MetaBuilds = createMetaBuilds({...model, meta});
   model.PlanAdvisor = createPlanAdvisor(model);
   model.CompFinder = createCompFinder(model);
+  model.HolderAdvisor = createHolderAdvisor(model);
   model.EmblemExplorer = createEmblemExplorer(model);
   model.DecisionPlanner = createDecisionPlanner(model);
   model.AugmentAdvisor = createAugmentAdvisor(model);
@@ -2052,8 +2165,8 @@ module.exports = function createOfflineTracker({DATA, byId, Academy, Tracker, Lo
         pivotIntents:Object.fromEntries(Object.entries(value.pivotIntents||{}).filter(([name,ids])=>name.length<120&&Array.isArray(ids)).map(([name,ids])=>[name,ids.filter(id=>valid.has(id)).slice(0,3)])),
         firstAugment:typeof value.firstAugment==='string'?value.firstAugment.slice(0,120):'',
         lootHistory:LootTracker.clean(value.lootHistory,value.owned),
-        activeComp:value.activeComp&&typeof value.activeComp.title==='string'?{guide:Academy.cleanGuide(value.activeComp.guide),title:value.activeComp.title.slice(0,120),id:String(value.activeComp.id||'').slice(0,100),code:String(value.activeComp.code||'').slice(0,100),patch:String(value.activeComp.patch||'').slice(0,16),itemPriority:Array.isArray(value.activeComp.itemPriority)?value.activeComp.itemPriority.filter(p=>p&&typeof p.id==='string'&&(p.component?componentOrder.includes(p.id):valid.has(p.id))).slice(0,30).map(p=>({id:p.id,component:!!p.component})):[]}:null,
-        queue:value.queue.map(q=>({uid:crypto.randomUUID(),recommendedOrder:Number.isFinite(q.recommendedOrder)&&q.recommendedOrder>=0?q.recommendedOrder:undefined,item:q.item,academyItem:valid.has(q.academyItem)?q.academyItem:'',planSource:['academy','meta','manual'].includes(q.planSource)?q.planSource:'',done:!!q.done,received:!!q.received,champion:typeof q.champion==='string'?q.champion.slice(0,100):'',earlyChampion:typeof q.earlyChampion==='string'?q.earlyChampion.slice(0,100):'',sourceComp:typeof q.sourceComp==='string'?q.sourceComp.slice(0,120):'',sourceURL:typeof q.sourceURL==='string'&&q.sourceURL.startsWith('https://tftacademy.com/tierlist/comps/')?q.sourceURL:'',usedSources:Object.fromEntries(componentOrder.map(id=>[id,(Array.isArray(q.usedSources?.[id])?q.usedSources[id]:[]).slice(0,Math.min(2,count(q.used?.[id]))).map(s=>['loot','carousel','other'].includes(s)?s:'other')])),used:Object.fromEntries(componentOrder.map(id=>[id,Math.min(2,count(q.used?.[id]))]))})),
+        activeComp:value.activeComp&&typeof value.activeComp.title==='string'?{guide:Academy.cleanGuide(value.activeComp.guide),title:value.activeComp.title.slice(0,120),automatic:value.activeComp.automatic===true,id:String(value.activeComp.id||'').slice(0,100),code:String(value.activeComp.code||'').slice(0,100),patch:String(value.activeComp.patch||'').slice(0,16),itemPriority:Array.isArray(value.activeComp.itemPriority)?value.activeComp.itemPriority.filter(p=>p&&typeof p.id==='string'&&(p.component?componentOrder.includes(p.id):valid.has(p.id))).slice(0,30).map(p=>({id:p.id,component:!!p.component})):[]}:null,
+        queue:value.queue.map(q=>({uid:crypto.randomUUID(),recommendedOrder:Number.isFinite(q.recommendedOrder)&&q.recommendedOrder>=0?q.recommendedOrder:undefined,item:q.item,unlinked:q.unlinked===true,academyItem:valid.has(q.academyItem)?q.academyItem:'',planSource:['academy','meta','manual'].includes(q.planSource)?q.planSource:'',done:!!q.done,received:!!q.received,champion:typeof q.champion==='string'?q.champion.slice(0,100):'',earlyChampion:typeof q.earlyChampion==='string'?q.earlyChampion.slice(0,100):'',sourceComp:typeof q.sourceComp==='string'?q.sourceComp.slice(0,120):'',sourceURL:typeof q.sourceURL==='string'&&q.sourceURL.startsWith('https://tftacademy.com/tierlist/comps/')?q.sourceURL:'',usedSources:Object.fromEntries(componentOrder.map(id=>[id,(Array.isArray(q.usedSources?.[id])?q.usedSources[id]:[]).slice(0,Math.min(2,count(q.used?.[id]))).map(s=>['loot','carousel','other'].includes(s)?s:'other')])),used:Object.fromEntries(componentOrder.map(id=>[id,Math.min(2,count(q.used?.[id]))]))})),
         owned:Object.fromEntries(componentOrder.map(id=>[id,count(value.owned[id])])),
         pins:[...new Set((Array.isArray(value.pins)?value.pins:[]).filter(id=>componentOrder.includes(id)))]
       };
@@ -2521,7 +2634,7 @@ function readAcademyCache(raw, expectedSet, now = Date.now()) {
   const snapshot = JSON.parse(raw || 'null');
   const fetchedAt = Date.parse(snapshot?.fetchedAt);
   const age = now - fetchedAt;
-  return validAcademy(snapshot) && snapshot.set === expectedSet && age >= 0 && age < ACADEMY_TTL_MS
+  return validAcademy(snapshot) && (expectedSet===undefined||snapshot.set===expectedSet) && age >= 0 && age < ACADEMY_TTL_MS
     ? snapshot : null;
 }
 
@@ -2609,7 +2722,7 @@ function metaPatch(overall, items) {
 }
 
 async function fetchMetaTFT(unit, {fetchJSON, signal = AbortSignal.timeout(liveTimeout)}) {
-  const params = '?unit=' + encodeURIComponent(unit) + '&patch=current' + metaRankedFilters + '&permit_filter_adjustment=true';
+  const params = '?unit=' + encodeURIComponent(unit) + '&patch=current' + metaRankedFilters + '&permit_filter_adjustment=false';
   const unitDetail = metaHost + '/tft-stat-api/unit_detail_';
   const [overall, items] = await Promise.all([
     getJSON(fetchJSON, unitDetail + 'overall' + params, signal),
@@ -2617,6 +2730,9 @@ async function fetchMetaTFT(unit, {fetchJSON, signal = AbortSignal.timeout(liveT
   ]);
   if (overall?.unit !== unit || items?.unit !== unit || overall.tft_set !== items.tft_set) {
     throw new Error('MetaTFT returned a different champion or set');
+  }
+  if (overall.filter_adjustment?.override_applied || items.filter_adjustment?.override_applied) {
+    throw new Error('MetaTFT changed the requested rank filter');
   }
   return {overall, items, patch: metaPatch(overall, items)};
 }
@@ -2801,10 +2917,10 @@ module.exports = function createTracker({LootTracker}) {
   const {
     DATA, byId, componentOrder, academyTier, Academy, Tracker, OfflineTracker, LootTracker,
     QueueOrder, PivotPlanner, QuickImport, MetaBuilds, CompFinder, DecisionPlanner,
-    PlanAdvisor, AugmentAdvisor, EmblemExplorer, OpenerGuidance
+    PlanAdvisor, AugmentAdvisor, EmblemExplorer, OpenerGuidance, HolderAdvisor
   } = model;
   try {
-    const cached = readAcademyCache(localStorage.getItem(Academy.cacheKey), ACADEMY_BUNDLED.set);
+    const cached = readAcademyCache(localStorage.getItem(Academy.cacheKey));
     if (cached) Academy.useSnapshot(Academy.cleanSnapshot(cached));
   } catch {
     // The bundled snapshot remains available offline.
@@ -2937,15 +3053,28 @@ const componentRail=`<aside class="component-rail panel" aria-label="Component b
 </aside>`;
 document.getElementById('app').innerHTML=`<header class="topbar"><div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 2 29 9v14l-13 7L3 23V9Z" stroke="currentColor" stroke-width="1.8"/><path d="m16 8 7 4v8l-7 4-7-4v-8Z" stroke="currentColor" stroke-width="1.8"/></svg><div><h1 id="app-title">Carousel</h1><div id="comp-fit" hidden></div></div></div><div class="topright"><div class="actions"><button data-action="undo" id="undo" class="quiet" disabled>↶ Undo</button><div class="game-actions"><button id="paste-comp" type="button" class="quiet" aria-haspopup="dialog">Paste a comp</button><button data-action="reset" class="quiet">New game</button></div></div></div></header><main class="wrap"><div id="storage-warning"></div><div class="climb-layout"><div class="climb-plan"><div class="workspace"><section class="centercol" aria-labelledby="queue-title"><div class="queuehead"><div><h2 id="queue-title">Build Queue</h2></div></div><p id="queue-drag-help" class="visuallyhidden">Press Space to move, use the arrow keys to reorder, then press Enter to drop or Escape to cancel.</p><div id="queue"></div><div id="completed"></div></section><aside class="rightcol panel shopping" aria-labelledby="shopping-title"><div class="panelhead"><h2 id="shopping-title">Carousel priorities</h2></div><p class="shoppingintro">The components your builds still need.</p><p id="next-item-badge" class="next-item-badge" hidden></p><div id="shopping" class="shoppinglist"></div><div class="shoppingfoot">Got one = carousel · ★ Pin to put first</div></aside></div></div>${componentRail}</div><footer class="footer"><span id="saved">Saved in this browser</span><span>Recipes · Patch ${esc(DATA.patch)} · <a href="https://tftacademy.com/api/assets/items?set=${DATA.set}" target="_blank" rel="noopener">${esc(DATA.source)}</a></span></footer></main><div class="toast" id="toast" role="status" aria-live="polite"></div>`;
 const componentToggle=document.getElementById('component-toggle');
+const goalTitle=document.createElement('p');
+goalTitle.id='goal-title';
+goalTitle.className='goal-title';
+document.querySelector('.climb-plan').prepend(goalTitle);
 componentToggle.addEventListener('click',()=>{
  componentToggle.setAttribute('aria-expanded',String(componentToggle.getAttribute('aria-expanded')==='false'));
 });
 function render(){
  const focus=document.activeElement?.dataset.focus;
  QueueOrder.ensure(state);
- const a=Tracker.allocate(state,DATA.items),done=state.queue.filter(q=>q.done);
+ const guide=CompFinder.goalGuide(state),goalPlan=CompFinder.goalPlan(state);
+ const title=guide?.title||state.activeComp?.title;
+ goalTitle.textContent=guide
+   ? `Goal: ${title}${state.activeComp.automatic?' — best fit on your items':''}`
+   : title?`Goal: ${title} — current data unavailable`:'Goal unavailable until live comp data loads.';
+ document.getElementById('queue-title').textContent=guide?`Build Queue · ${title}`:'Build Queue';
+ document.getElementById('shopping-title').textContent=guide?`Carousel priorities · ${title}`:'Carousel priorities';
+ const a=Tracker.allocate(goalPlan,DATA.items),done=state.queue.filter(q=>q.done);
+ const goalUids=new Set(a.rows.map(q=>q.uid));
+ const manual=Tracker.allocate({...state,queue:state.queue.filter(q=>!q.done&&!goalUids.has(q.uid))},DATA.items);
  const next=a.rows[0],nextBadge=document.getElementById('next-item-badge');
- nextBadge.hidden=!next&&!state.activeComp&&!done.length;
+ nextBadge.hidden=!guide;
  if(next){
    const item=byId[next.item],name=esc(item.name),covered=next.slots.filter(slot=>slot.have).length;
    const status=item.special?'Record when received':covered===next.slots.length?'Ready to make':covered+' / '+next.slots.length+' components';
@@ -2953,7 +3082,9 @@ function render(){
  }else{
    nextBadge.textContent=nextBadge.hidden?'':'Queue complete';
  }
- document.getElementById('queue').innerHTML=a.rows.map(q=>{const i=byId[q.item];return `<article class="qcard" data-queue-uid="${q.uid}" aria-label="${esc(i.name)} · ${esc(q.champion||'Unassigned')}"><div class="qtop"><button class="queue-grip" aria-label="Reorder ${esc(i.name)}" aria-describedby="queue-drag-help" aria-pressed="false" data-focus="drag-${q.uid}">⠿</button>${icon(i.id)}<div class="itemtitle"><h3>${esc(i.name)}</h3>${q.champion?`<small class="item-owner">For ${q.earlyChampion&&q.earlyChampion!==q.champion?`${IconUI.championLabel(q.earlyChampion)} → `:''}${IconUI.championLabel(q.champion)}</small>`:'<small class="item-owner">Unassigned</small>'}</div><div class="recipe">${q.slots.map((c,idx)=>`${idx?'<span class="plus">+</span>':''}${c.have?`<span class="componentpill have" title="${esc(byId[c.id].name)} ready">${icon(c.id)}<span aria-hidden="true">✓</span></span>`:`<button class="componentpill" data-action="gain" data-id="${c.id}" data-focus="slot-${q.uid}-${idx}" aria-label="Record one ${esc(byId[c.id].name)} received">${icon(c.id)}<span aria-hidden="true">+</span></button>`}`).join('')}</div>${btn('remove',q.uid,`Remove ${i.name}`,'×','remove')}</div><div class="qbottom"></div></article>`;}).join('')||`<div class="empty"><div class="emptyicon" aria-hidden="true">${done.length?'✓':'+'}</div><h3>${done.length?'Every build, checked off.':'No items queued yet'}</h3><p>${done.length?'Your completed items are tracked above.':'Choose a comp in Explore builds or paste an Academy team code.'}</p></div>`;
+ const queueCard=q=>{const i=byId[q.item];return `<article class="qcard" data-queue-uid="${q.uid}" aria-label="${esc(i.name)} · ${esc(q.champion||'Unassigned')}"><div class="qtop"><button class="queue-grip" aria-label="Reorder ${esc(i.name)}" aria-describedby="queue-drag-help" aria-pressed="false" data-focus="drag-${q.uid}">⠿</button>${icon(i.id)}<div class="itemtitle"><h3>${esc(i.name)}</h3>${q.champion?`<small class="item-owner">For ${q.earlyChampion&&q.earlyChampion!==q.champion?`${IconUI.championLabel(q.earlyChampion)} → `:''}${IconUI.championLabel(q.champion)}</small>`:'<small class="item-owner">Unassigned</small>'}</div><div class="recipe">${q.slots.map((c,idx)=>`${idx?'<span class="plus">+</span>':''}${c.have?`<span class="componentpill have" title="${esc(byId[c.id].name)} ready">${icon(c.id)}<span aria-hidden="true">✓</span></span>`:`<button class="componentpill" data-action="gain" data-id="${c.id}" data-focus="slot-${q.uid}-${idx}" aria-label="Record one ${esc(byId[c.id].name)} received">${icon(c.id)}<span aria-hidden="true">+</span></button>`}`).join('')}</div>${btn('remove',q.uid,`Remove ${i.name}`,'×','remove')}</div><div class="qbottom"></div></article>`;};
+ document.getElementById('queue').innerHTML=(a.rows.map(queueCard).join('')+
+   (manual.rows.length?'<h3 class="manual-queue-heading">Tracked items outside the live goal</h3>'+manual.rows.map(queueCard).join(''):''))||`<div class="empty"><div class="emptyicon" aria-hidden="true">${done.length?'✓':'+'}</div><h3>${done.length?'Every build, checked off.':'No items queued yet'}</h3><p>${done.length?'Your completed items are tracked above.':'Choose a comp in Explore builds or paste an Academy team code.'}</p></div>`;
  document.getElementById('completed').innerHTML=done.map(q=>`<div class="completeitem" role="listitem" title="${esc(byId[q.item].name)}${q.champion?' · '+esc(q.champion):''}" aria-label="${esc(byId[q.item].name)}${q.champion?' for '+esc(q.champion):''}">${icon(q.item)}${q.champion?IconUI.champion(q.champion,'completed-portrait'):''}${btn('restore',q.uid,`Restore ${byId[q.item].name}${q.champion?' for '+q.champion:''} to queue and return its tracked ingredients`,'Restore','quiet')}</div>`).join('');
  const needs=OfflineTracker.rankedNeeds(state,a.needs);
  document.getElementById('shopping').innerHTML=needs.map(({id,count,items})=>`<div class="need ${state.pins.includes(id)?'pinned':''}"><div class="needtop">${icon(id)}<div class="needname">${esc(byId[id].name)}<small title="${esc(items.join(', '))}">For ${esc(items[0])}${items.length>1?` +${items.length-1}`:''}</small></div><span class="needed" aria-label="${count} needed">×${count}</span></div><div class="needactions"><button class="pin ${state.pins.includes(id)?'active':''}" data-action="pin" data-id="${id}" data-focus="pin-${id}" aria-label="Prioritize ${esc(byId[id].name)}" aria-pressed="${state.pins.includes(id)}">${state.pins.includes(id)?'★':'☆'}</button>${btn('gain',id,`Got one ${byId[id].name} from carousel`,'+ Got one','got')}</div></div>`).join('')||`<div class="shopempty" style="grid-column:1/-1"><b>${a.rows.some(q=>byId[q.item].special)?'No components left to chase.':a.rows.length?'You have the ingredients.':done.length?'All planned items made.':'Your shopping list starts here.'}</b>${a.rows.length?'Check off your items as you make them.':'Add a build to see which components to collect.'}</div>`;
@@ -3112,7 +3243,7 @@ render();
   const dialog=(id,html)=>{const d=document.createElement('dialog');d.id=id;d.innerHTML=html;document.body.append(d);return d;};
   const receive=dialog('receive-dialog','<div class="modal-heading"><h2 id="receive-title">Received a completed item</h2><button data-close="receive-dialog" aria-label="Close item chooser">×</button></div><p>Completes the next matching target without spending loose components.</p><label class="receive-holder">For <select id="receive-champion"><option value="">Auto · next matching target</option></select></label><label for="receive-search" class="visuallyhidden">Find an item</label><input id="receive-search" class="search" type="search" placeholder="Find an item…"><div id="receive-items" class="receive-items"></div>');receive.setAttribute('aria-labelledby','receive-title');const receiveHolderPicker=IconUI.picker(document.getElementById('receive-champion'),'champion','Received item holder');
   function drawCraft(){
-    const options=OfflineTracker.craftOptions(state);craft.hidden=!options.length;
+    const options=OfflineTracker.craftOptions(CompFinder.goalPlan(state));craft.hidden=!options.length;
     document.getElementById('craft-options').innerHTML=options.map(q=>`<button class="craft-chip" data-craft="${q.uid}" data-focus="craft-${q.uid}" aria-label="Craft ${esc(byId[q.item].name)}${q.champion?' for '+esc(q.champion):''}">${icon(q.item)}<span class="craft-item-name">${esc(byId[q.item].name)}${q.champion?`<small>${esc(q.champion)}</small>`:''}</span></button>`).join('');
   }
   function drawReceive(){
@@ -3184,13 +3315,14 @@ const AcademyUI=(() => {
   const priority=document.createElement('div');priority.id='academy-priority';priority.className='academy-priority';priority.hidden=true;
   document.querySelector('.queuehead').before(priority);
   function drawPriority(){
-    const current=Academy.currentGuide(state),list=current?Academy.priorities(current):[];priority.hidden=!list.length;
+    const current=CompFinder.goalGuide(state),list=current?Academy.priorities(current):[];priority.hidden=!list.length;
     priority.innerHTML=list.length?'<span>Academy priority</span>'+list.map((p,n)=>`${n?'<span aria-hidden="true">›</span>':''}<span class="academy-priority-item" title="${esc(byId[p.id]?.name||p.id)}" aria-label="${n+1}. ${esc(byId[p.id]?.name||p.id)}">${icon(p.id)}${p.component?`<small>${esc(shortNames[p.id]||byId[p.id]?.name||p.id)}</small>`:''}</span>`).join(''):'';
   }
   const oldRender=render;render=function(){
     oldRender();
-    const guide=Academy.currentGuide(state)||Academy.guide(state);
-    document.getElementById('app-title').innerHTML=(guide?IconUI.comp(guide):'')+esc(state.activeComp?.title||'Carousel');
+    const guide=state.activeComp?.automatic?null:Academy.currentGuide(state)||Academy.guide(state);
+    const title=state.activeComp?.automatic?'Carousel':state.activeComp?.title||'Carousel';
+    document.getElementById('app-title').innerHTML=(guide?IconUI.comp(guide):'')+esc(title);
     status();drawPriority();
   };
   function plannedSet(){
@@ -3207,6 +3339,7 @@ const AcademyUI=(() => {
     if(controller!==request)return false;
     checking=false;error=result.notice||'';
     if(result.updated){
+      CompFinder.autoGoal(state);
       try{localStorage.setItem(Academy.cacheKey,JSON.stringify(Academy.snapshot));}catch{}
     }
     render();
@@ -3316,9 +3449,10 @@ const AcademyUI=(() => {
   };
   MetaBuilds.request= name=>{const unit=MetaBuilds.champion(name);if(unit)request(unit);};
   function draw(){
+    const queue=new Map(CompFinder.goalPlan(state).queue.filter(q=>!q.done).map(q=>[q.uid,q]));
     for(const card of document.querySelectorAll('#queue .qcard')){
       card.querySelector('.inline-pivot')?.remove();
-      const uid=card.querySelector('[data-action="remove"]')?.dataset.id,q=state.queue.find(q=>q.uid===uid&&!q.done);if(!q)continue;
+      const uid=card.querySelector('[data-action="remove"]')?.dataset.id,q=queue.get(uid);if(!q)continue;
       const data=MetaBuilds.dataFor(q);
       const choice=MetaBuilds.suggest(state,uid,data);if(!choice)continue;
       const el=document.createElement('div');el.className='inline-pivot';
@@ -3399,7 +3533,7 @@ const AcademyUI=(() => {
   document.addEventListener('carousel-new-game',()=>{attempted.clear();for(const task of waiting.splice(0))pending.delete(task.requestKey);});
   document.getElementById('queue').addEventListener('click',e=>{
     const b=e.target.closest('[data-ready-pivot]');if(!b)return;
-    const q=state.queue.find(q=>q.uid===b.dataset.queueUid&&!q.done);if(!q)return;
+    const q=CompFinder.goalPlan(state).queue.find(q=>q.uid===b.dataset.queueUid&&!q.done);if(!q)return;
     const choice=MetaBuilds.suggest(state,q.uid,MetaBuilds.dataFor(q));
     if(!choice||choice.item.id!==b.dataset.readyPivot||!OfflineTracker.canCraft(state.owned,choice.item)){draw();return;}
     const name=byId[q.item].name;
@@ -3723,7 +3857,7 @@ const DialogDismiss = {
   document.addEventListener('click',e=>{
     const b=e.target.closest('[data-choose-comp]');if(!b||b.disabled)return;
     const dialog=b.closest('dialog');
-    const scrollToPlan=panel.contains(b)||dialog;
+    const scrollToPlan=panel.contains(b)||dialog||b.closest('#holder-advice');
     try{
       mutate(()=>{
         CompFinder.choose(state,b.dataset.chooseComp);
@@ -3742,7 +3876,11 @@ const DialogDismiss = {
   const search=panel.querySelector('#explore-unit-search'),results=panel.querySelector('#explore-unit-results');
   function unitButton(c,attr='data-add-unit'){
     const selected=(state.currentUnits||[]).some(u=>u.apiName===c.apiName);
-    return `<button ${attr}="${esc(c.apiName)}" class="unit-pick cost-${c.cost}" ${attr==='data-toggle-unit'?`aria-pressed="${selected}"`:''} aria-label="${attr==='data-toggle-unit'&&selected?'Remove':'Add'} ${esc(c.name)}"><span>${IconUI.champion(c.apiName)}${selected?'<b>✓</b>':''}</span><span>${esc(c.name)}</span><small>${c.cost}g</small></button>`;
+    const goal=CompFinder.goalGuide(state);
+    const target=goal?.finalComp.find(u=>u.apiName===c.apiName);
+    const stars=state.currentUnits?.find(u=>u.apiName===c.apiName)?.stars||0;
+    const flag=target&&stars<(target.stars||1)?`<small class="goal-shop-flag" title="${esc(goal.title)}">${stars?'Upgrade':'Goal unit'}</small>`:'';
+    return `<button ${attr}="${esc(c.apiName)}" class="unit-pick cost-${c.cost}" ${attr==='data-toggle-unit'?`aria-pressed="${selected}"`:''} aria-label="${attr==='data-toggle-unit'&&selected?'Remove':'Add'} ${esc(c.name)}"><span>${IconUI.champion(c.apiName)}${selected?'<b>✓</b>':''}</span><span>${esc(c.name)}${flag}</span><small>${c.cost}g</small></button>`;
   }
   function drawSearch(){const q=Academy.normalizeName(search.value);results.hidden=!q;results.innerHTML=q?CompFinder.champions().filter(c=>Academy.normalizeName(c.name).includes(q)).slice(0,12).map(c=>unitButton(c)).join('')||'<p class="finder-note">No champions found.</p>':'';}
   function drawUnitDialog(){
@@ -3795,7 +3933,10 @@ const DialogDismiss = {
   }
   function draw(){
     const comp=state.activeComp?.id||'';if(comp!==lastComp){exploring=false;lastComp=comp;}
-    panel.hidden=!!state.activeComp&&!exploring;mode.hidden=!state.activeComp;mode.textContent=exploring?'Back to plan':'Explore builds';mode.setAttribute('aria-pressed',String(exploring));
+    const automatic=state.activeComp?.automatic;
+    panel.hidden=!!state.activeComp&&!automatic&&!exploring;mode.hidden=!state.activeComp||automatic;mode.textContent=exploring?'Back to plan':'Explore builds';mode.setAttribute('aria-pressed',String(exploring));
+    unitsDialog.querySelector('h2').textContent=CompFinder.goalGuide(state)
+      ?`Shop flags · ${state.activeComp.title}`:'Your champions · live goal unavailable';
     planEditor.hidden=!panel.hidden;
     const editorParent=panel.hidden?planEditor:exploreInputs;
     if(boardEditor.parentElement!==editorParent){
@@ -3804,11 +3945,11 @@ const DialogDismiss = {
     }
     drawBoard();
     document.querySelector('.centercol').classList.toggle('exploring-plan',!!state.activeComp&&exploring);
-    alternatives.hidden=!state.activeComp;
+    alternatives.hidden=!state.activeComp||automatic;
     const current=Academy.currentGuide(state),guide=current||Academy.guide(state);
     const tierOnly=!CompFinder.fitInputs(state).length;
     const fit=current&&CompFinder.evaluate(state,current);
-    compFit.hidden=!state.activeComp;
+    compFit.hidden=!state.activeComp||automatic;
     const tier=fit?.unlocked?'X · Unlocked':guide?.tier==='X'&&fit?'X · Situational':guide?.tier;
     compFit.innerHTML=tier?academyTierBadges(guide,tier):'';
     if(fit?.selectable)compFit.dataset.fitScore=fit.fitScore;
@@ -3886,7 +4027,15 @@ const DecisionUI = (()=>{
     const names=[...new Set([...state.queue.map(q=>q.champion),...Academy.snapshot.guides.map(g=>Academy.snapshot.champions.find(c=>c.apiName===g.mainChampion?.apiName)?.name)].filter(Boolean))];
     return JSON.stringify(state)+'|'+Academy.revision+'|'+Academy.live+'|'+Academy.snapshot.sourceUpdated+'|'+names.map(n=>{const d=MetaBuilds.dataFor({champion:n});return (d?.updated||0)+':'+(d?.fetchedAt||0);}).join(',');
   }
-  function get(){const key=signature();if(key!==cacheKey){cacheKey=key;const groups=DecisionPlanner.groups(state);current={groups,craft:DecisionPlanner.solve(state,groups),carousel:DecisionPlanner.carousel(state,groups)};}return current;}
+  function get(){
+    const key=signature();
+    if(key!==cacheKey){
+      cacheKey=key;
+      const plan=CompFinder.goalPlan(state),groups=DecisionPlanner.groups(plan);
+      current={craft:DecisionPlanner.solve(plan,groups),carousel:DecisionPlanner.carousel(plan,groups)};
+    }
+    return current;
+  }
   const compactItem=(id)=>`<span class="decision-item" title="${esc(byId[id].name)}" aria-label="${esc(byId[id].name)}">${icon(id)}</span>`;
   function drawPlan(){
     const result=get().craft;
@@ -3916,11 +4065,15 @@ const DecisionUI = (()=>{
   }
   function drawCarousel(){
     const rows=get().carousel;
+    const guide=CompFinder.goalGuide(state),supported=rows.some(r=>r.count||r.pivot);
+    document.querySelector('.shoppingintro').textContent=!guide
+      ?'Live goal unavailable. You can still record components.'
+      :supported?'Components for the goal’s item plan.':`No component priorities for ${guide.title}.`;
     const row=(r,n)=>{
       const target=r.targets?.[0]||r.pivotTargets?.[0];
-      const label=r.count||r.discovery?'':r.pivot?'For another build':'Not needed';
+      const label=!guide||r.count?'':r.pivot?'For a goal-comp alternative':'Not needed';
       const pinned=state.pins.includes(r.id);
-      return `<div class="need decision-need ${state.pins.includes(r.id)?'pinned':''}"><span class="pick-rank">${n+1}</span>${icon(r.id)}<div class="needname">${esc(shortNames[r.id])} ${r.count?`<b class="component-shortage" aria-label="${r.count} still needed">×${r.count}</b>`:''}${label?`<span class="component-option">${label}</span>`:''}${pinned?'<span class="carousel-pin-label">Pinned</span>':''}</div>${carouselIcon(target)}${target?`<small class="carousel-for">For ${esc(byId[target.item].name)}</small>`:''}<button data-action="pin" data-id="${r.id}" class="pin" aria-pressed="${state.pins.includes(r.id)}" aria-label="Pin ${esc(byId[r.id].name)}">${state.pins.includes(r.id)?'★':'☆'}</button><button data-action="gain" data-id="${r.id}" class="got" aria-label="Got one ${esc(byId[r.id].name)} from carousel">+ Got one</button></div>`;
+      return `<div class="need decision-need ${pinned?'pinned':''}"><span class="pick-rank">${target?n+1:''}</span>${icon(r.id)}<div class="needname">${esc(shortNames[r.id])} ${r.count?`<b class="component-shortage" aria-label="${r.count} still needed">×${r.count}</b>`:''}${label?`<span class="component-option">${label}</span>`:''}${pinned?'<span class="carousel-pin-label">Pinned</span>':''}</div>${carouselIcon(target)}${target?`<small class="carousel-for">For ${esc(byId[target.item].name)}</small>`:''}<button data-action="pin" data-id="${r.id}" class="pin" aria-pressed="${pinned}" aria-label="Pin ${esc(byId[r.id].name)}">${pinned?'★':'☆'}</button><button data-action="gain" data-id="${r.id}" class="got" aria-label="Got one ${esc(byId[r.id].name)} from carousel">+ Got one</button></div>`;
     };
     document.getElementById('shopping').innerHTML=rows.map(row).join('');
   }
@@ -3928,13 +4081,24 @@ const DecisionUI = (()=>{
     const name=MetaReference.selected(),ids=DecisionPlanner.commitments(state,name);
     intent.hidden=!ids.length;intent.innerHTML=ids.length?'<span>Pivot target</span>'+ids.map(compactItem).join('')+'<button id="clear-pivot-intent" class="quiet" aria-label="Release pivot target">×</button>':'';
   }
+  function pivotGoal(){
+    const guide=CompFinder.goalGuide(state),unit=MetaBuilds.champion(pivotChampion);
+    if(guide?.finalComp.some(u=>u.apiName===unit?.apiName))return guide;
+  }
   function drawPivot(){
     document.getElementById('champion-pivot-title').innerHTML=IconUI.champion(pivotChampion)+'<span>Pivot '+esc(pivotChampion)+'</span>';
+    const guide=pivotGoal(),results=document.getElementById('champion-pivot-results');
+    if(!guide){
+      const goal=CompFinder.goalGuide(state);
+      results.textContent=goal?`${pivotChampion} has no item plan in ${goal.title}.`:'Live goal unavailable for item pivots.';
+      return;
+    }
+    const plan=CompFinder.goalPlan(state);
     const query=Academy.normalizeName(pivotQuery),rows=[];
-    for(const i of DATA.items){if(!Academy.normalizeName(i.name).includes(query))continue;const choice=DecisionPlanner.pivot(state,pivotChampion,i.id);if(choice)rows.push({item:i,choice,ready:OfflineTracker.canCraft(state.owned,i)});}
+    for(const i of DATA.items){if(!Academy.normalizeName(i.name).includes(query))continue;const choice=DecisionPlanner.pivot(plan,pivotChampion,i.id);if(choice)rows.push({item:i,choice,ready:OfflineTracker.canCraft(state.owned,i)});}
     rows.sort((a,b)=>Number(b.ready)-Number(a.ready)||'SA'.indexOf(a.choice.tier)-'SA'.indexOf(b.choice.tier)||b.choice.score-a.choice.score||a.item.name.localeCompare(b.item.name));
     const notice=MetaBuilds.pivotNotice(pivotChampion);
-    document.getElementById('champion-pivot-results').innerHTML=rows.map(({item:i,choice:b,ready})=>{
+    results.innerHTML=rows.map(({item:i,choice:b,ready})=>{
       const owned=state.queue.some(q=>q.done&&q.item===i.id&&!q.champion);
       return `<article class="decision-row"><div class="decision-primary">${icon(i.id)}<div><strong>${esc(i.name)}</strong><small>MetaTFT ${b.tier} · ${b.games.toLocaleString()} games</small></div></div><div class="pivot-combination">${b.items.map(id=>`<span class="${DecisionPlanner.equipped(state,pivotChampion).some(x=>Academy.itemMatches(id,x))?'is-equipped':''}">${compactItem(id)}</span>`).join('')}</div><div class="decision-actions"><button data-plan-pivot="${esc(i.id)}">Plan pivot</button>${ready?`<button data-build-pivot="${esc(i.id)}">Build now</button>`:''}${owned?`<button data-owned-pivot="${esc(i.id)}">Use owned</button>`:''}</div></article>`;
     }).join('')||`<p class="decision-note">${notice||'No supported S/A combination contains that item alongside your completed items. Your current plan stays intact.'}</p>`;
@@ -3948,7 +4112,7 @@ const DecisionUI = (()=>{
   document.addEventListener('click',e=>{
     let b=e.target.closest('#craft-plan');if(b){const result=get().craft;if(result.actions.length)applyItemPivot(next=>DecisionPlanner.execute(next,result),'Items recorded. Remaining targets updated; Undo restores the whole change.');}
     b=e.target.closest('[data-batch-champion]');if(b){const action=get().craft.actions.find(a=>a.choice.champion===b.dataset.batchChampion);if(action)applyItemPivot(next=>DecisionPlanner.execute(next,{actions:[action]}),'Pivot crafted and remaining targets adjusted.');}
-    b=e.target.closest('[data-plan-pivot],[data-build-pivot],[data-owned-pivot]');if(b){
+    b=e.target.closest('[data-plan-pivot],[data-build-pivot],[data-owned-pivot]');if(b&&pivotGoal()){
       const id=b.dataset.planPivot||b.dataset.buildPivot||b.dataset.ownedPivot,mode=b.dataset.buildPivot?'craft':b.dataset.ownedPivot?'owned':'plan';
       applyItemPivot(next=>DecisionPlanner.applyPivot(next,pivotChampion,id,mode),'Champion plan updated. Completed items kept.',()=>{
         pivot.close();MetaReference.filter(id);drawIntents();
@@ -3969,6 +4133,7 @@ const AugmentUI=(()=>{
   const modal=document.createElement('dialog');modal.id='augment-dialog';modal.setAttribute('aria-labelledby','augment-title');
   modal.innerHTML=`<div class="modal-heading"><h2 id="augment-title">Choose your augment</h2><button data-close="augment-dialog" aria-label="Close augment chooser">×</button></div>
     <div class="augment-stage" role="group" aria-label="Augment round"></div>
+    <div id="augment-goal" class="decision-note"></div>
     <div id="augment-verdict" role="status" aria-live="polite"></div>
     <div class="augment-search-wrap"><label id="augment-search-label" for="augment-offer-search">Offer 1</label><input id="augment-offer-search" class="search" type="search" autocomplete="off" placeholder="Type a name, Enter → next offer" aria-controls="augment-search-results"><div id="augment-search-results" hidden></div></div>
     <div id="augment-reference" hidden></div><div id="augment-offers"></div>`;
@@ -4010,6 +4175,8 @@ const AugmentUI=(()=>{
     drawSelected();if(!modal.open)return;
     const o=offers(),comparison=getResult(),logged=AugmentAdvisor.slots(state)[o.round];
     modal.querySelector('.augment-stage').innerHTML=AugmentAdvisor.stages.map((s,n)=>`<button data-augment-round="${n}" aria-pressed="${o.round===n}">${n+1}${['st','nd','rd'][n]} · ${s}${AugmentAdvisor.slots(state)[n]?' ✓':''}</button>`).join('');
+    document.getElementById('augment-goal').textContent=comparison.goal
+      ?`Goal: ${comparison.goal.title}`:'Live goal unavailable';
     const verdict=document.getElementById('augment-verdict');verdict.dataset.action=comparison.action;verdict.textContent=comparison.message;
     document.getElementById('augment-search-label').textContent=o.awaiting?.[activeSlot]
       ?`Offer ${activeSlot+1} · enter replacement after rerolling in game`
@@ -4018,10 +4185,10 @@ const AugmentUI=(()=>{
       const r=comparison.rows.find(r=>r.slot===slot),awaiting=o.awaiting?.[slot],active=slot===activeSlot?'active-slot':'';
       if(!r)return `<article class="augment-offer empty-offer ${active}" ${id?'data-verdict="avoid"':''}><button data-offer-edit="${slot}"><span>${slot+1}</span>${awaiting?'Awaiting replacement':id?'Do not take unavailable offer':'Add offer '+(slot+1)}</button></article>`;
       const a=r.augment,reroll=comparison.rerolls.find(row=>row.slot===slot);
-      const reasons=r.reasons.map(x=>x.text).filter(text=>text!==r.phrase&&text!==r.fitLead);
+      const reasons=r.reasons.map(x=>x.text).filter(text=>text!==r.phrase);
       if(reroll)reasons[0]=reroll.reason;
       const phrase=r.fitComps?.length
-        ? (r.fitLead?esc(r.fitLead)+' · ':'')+esc(r.fitPrefix)+' '+r.fitComps.map(comp=>IconUI.compLabel(comp)).join(' · ')
+        ? esc(r.fitPrefix)+' '+IconUI.compLabel(r.fitComps[0])
         : esc(r.phrase);
       const rounds=(r.rounds||[]).map(round=>`<button class="quiet" data-offer-move="${round}" data-augment-id="${esc(id)}">Enter at ${AugmentAdvisor.stages[round]}</button>`).join('');
       return `<article class="augment-offer ${active}" data-verdict="${r.verdict}">
@@ -4119,7 +4286,7 @@ const AnvilUI=(()=>{
   const types=[['components','Components'],['ornns','Artifacts'],['craftables','Completed'],['radiants','Radiant'],['emblems','Emblems']];
   let type='components',mode='browse',query='',rows=[],matches=[],searchIndex=0,offers={};
   const modal=document.createElement('dialog');modal.id='anvil-dialog';modal.setAttribute('aria-labelledby','anvil-dialog-title');
-  modal.innerHTML='<div class="modal-heading"><h2 id="anvil-dialog-title">Anvil choices</h2><button data-close="anvil-dialog" aria-label="Close anvil choices">×</button></div><div id="anvil-tabs" class="decision-tabs" role="group" aria-label="Anvil item category"></div><div class="anvil-mode" role="group" aria-label="Browse or compare anvil offers"><button data-anvil-mode="browse">Full priority list</button><button data-anvil-mode="compare">My offers</button></div><p id="anvil-instructions" class="decision-note"></p><div id="anvil-component-keys" class="anvil-component-keys" hidden></div><div class="anvil-search-wrap"><label for="anvil-search" class="visuallyhidden">Find an offered item</label><input id="anvil-search" class="search" type="search" autocomplete="off" placeholder="Find an offered item…"><div id="anvil-search-matches" hidden></div></div><div id="anvil-offer-chips" class="anvil-offer-chips"></div><div id="anvil-verdict" role="status" aria-live="polite"></div><div id="anvil-results" class="decision-list"></div>';
+  modal.innerHTML='<div class="modal-heading"><h2 id="anvil-dialog-title">Anvil choices</h2><button data-close="anvil-dialog" aria-label="Close anvil choices">×</button></div><p id="anvil-goal" class="decision-note"></p><div id="anvil-tabs" class="decision-tabs" role="group" aria-label="Anvil item category"></div><div class="anvil-mode" role="group" aria-label="Browse or compare anvil offers"><button data-anvil-mode="browse">Full priority list</button><button data-anvil-mode="compare">My offers</button></div><p id="anvil-instructions" class="decision-note"></p><div id="anvil-component-keys" class="anvil-component-keys" hidden></div><div class="anvil-search-wrap"><label for="anvil-search" class="visuallyhidden">Find an offered item</label><input id="anvil-search" class="search" type="search" autocomplete="off" placeholder="Find an offered item…"><div id="anvil-search-matches" hidden></div></div><div id="anvil-offer-chips" class="anvil-offer-chips"></div><div id="anvil-verdict" role="status" aria-live="polite"></div><div id="anvil-results" class="decision-list"></div>';
   document.body.append(modal);
   const input=document.getElementById('anvil-search'),searchList=document.getElementById('anvil-search-matches');
   const picked=()=>offers[type]||[];
@@ -4138,22 +4305,24 @@ const AnvilUI=(()=>{
     searchList.innerHTML=matches.map((r,n)=>`<button class="${n===searchIndex?'search-active':''}" data-anvil-offer-add="${esc(r.item.id)}">${icon(r.item.id)}<span>${esc(r.item.name)}</span><small>Add offer ↵</small></button>`).join('')||'<p>No new match in this category.</p>';
   }
   function draw(recalculate=false){
-    if(recalculate)rows=DecisionPlanner.anvil(state,type);
+    const guide=CompFinder.goalGuide(state);
+    if(recalculate)rows=DecisionPlanner.anvil(CompFinder.goalPlan(state),type);
+    document.getElementById('anvil-goal').textContent=guide?`Goal: ${guide.title}`:'Live goal unavailable for anvil advice.';
     // A refresh can remove items from a set; never record a stale offer.
     offers[type]=picked().filter(id=>rows.some(r=>r.item.id===id));
     document.getElementById('anvil-tabs').innerHTML=types.map(([id,name])=>`<button data-anvil-type="${id}" aria-pressed="${type===id}">${name}</button>`).join('');
     for(const b of modal.querySelectorAll('[data-anvil-mode]'))b.setAttribute('aria-pressed',String(mode===b.dataset.anvilMode));
-    document.getElementById('anvil-instructions').textContent=mode==='compare'?'Enter the options shown in game. Record the one you take.':'Pick the highest-ranked item you see in game, or enter offers to compare.';
+    document.getElementById('anvil-instructions').textContent=!guide?'Record the option you take.':mode==='compare'?'Enter the options shown in game. Record the one you take.':'Pick the highest-ranked item you see in game, or enter offers to compare.';
     const keys=document.getElementById('anvil-component-keys');keys.hidden=type!=='components';
     keys.innerHTML=type==='components'?'<div>'+componentOrder.slice(0,8).map(id=>`<button data-component-offer="${id}" aria-pressed="${picked().includes(id)}" aria-label="${esc(byId[id].name)} ${picked().includes(id)?'offered, click to remove':'add offer'}">${icon(id)}<span>${esc(shortNames[id])}</span></button>`).join('')+'</div>':'';
     document.getElementById('anvil-offer-chips').innerHTML=mode==='compare'?picked().map(id=>`<button data-anvil-offer-remove="${esc(id)}" title="Remove ${esc(byId[id].name)} from offers" aria-label="Remove offered ${esc(byId[id].name)}">${icon(id)}<span>${esc(byId[id].name)}</span><b>×</b></button>`).join('')+(picked().length?'<button id="anvil-clear-offers" class="quiet">Clear offers</button>':''):'';
     const q=Academy.normalizeName(query),visible=mode==='compare'?rows.filter(r=>picked().includes(r.item.id)):rows.filter(r=>matchesQuery(r,q));
     const ranked=[...visible]; // model order (including pins) is authoritative
     const best=ranked[0],second=ranked[1];
-    const supported=best&&(best.component?best.score>0||state.pins.includes(best.item.id):best.score>0);
+    const supported=guide&&best&&(best.component?best.score>0||state.pins.includes(best.item.id):best.score>0);
     const tied=second&&(best.component?OfflineTracker.compareComponentPriority(state,best,second)===0:best.score===second.score);
     let verdict='';
-    if(mode==='compare')verdict=!ranked.length?'Add your offers to compare.':ranked.length===1?'1 offer entered — add the others to compare.':!supported?'None of these offers fits your plan.':tied?'The top options fit about the same.':'';
+    if(guide&&mode==='compare')verdict=!ranked.length?'Add your offers to compare.':ranked.length===1?'1 offer entered — add the others to compare.':!supported?`None of these offers fits ${guide.title}.`:tied?'The top options fit about the same.':'';
     document.getElementById('anvil-verdict').textContent=verdict;
     document.getElementById('anvil-verdict').hidden=!verdict;
     document.getElementById('anvil-results').innerHTML=ranked.map((r,n)=>{
@@ -4217,21 +4386,20 @@ const AnvilUI=(()=>{
   priority.setAttribute('aria-describedby', 'augment-round-priority');
   const roundPriority = priority.querySelector('small');
   const workspace = document.querySelector('.workspace');
-  const plan = workspace.parentElement;
   const shopping = document.querySelector('.shopping');
   document.querySelector('.decision-controls').prepend(priority);
 
   function draw() {
-    roundPriority.hidden = !state.activeComp;
+    const guide = CompFinder.goalGuide(state);
+    roundPriority.hidden = !guide;
     if (state.activeComp) {
       // Reviewing the chooser does not advance the next unrecorded round.
       const next = AugmentAdvisor.slots(state).findIndex(id => !id);
       const round = next === -1 ? AugmentAdvisor.stages.length - 1 : next;
-      const guide = Academy.currentGuide(state) || Academy.guide(state);
       const style = guide?.style || guide?.title || '';
       const archetype = /reroll/i.test(style) ? 'reroll' : /fast\s*9\b/i.test(style) ? 'fast9' : 'flex';
       roundPriority.textContent = AugmentAdvisor.stages[round] + ': ' + priorities[archetype][round];
-      if (plan.firstElementChild !== shopping) plan.prepend(shopping);
+      if (shopping.nextElementSibling !== workspace) workspace.before(shopping);
     } else {
       roundPriority.textContent = '';
       if (shopping.previousElementSibling !== workspace) workspace.after(shopping);
@@ -4453,6 +4621,76 @@ const AnvilUI=(()=>{
   });
   document.addEventListener('keydown',e=>{if(drag&&e.key==='Escape'){e.preventDefault();finish(false);}});
   const previous=render;render=function(){if(drag)stop();previous();const pending=QueueOrder.pending(state),recommended=QueueOrder.recommended(state);reset.disabled=pending.every((q,n)=>q.uid===recommended[n]?.uid);};
+  render();
+})();
+
+(() => {
+  const section=document.createElement('section');
+  section.id='holder-advice';
+  section.setAttribute('aria-label','Owned item advice');
+  section.setAttribute('aria-live','polite');
+  document.getElementById('goal-title').after(section);
+  let html='',scheduled=false,ranked=[];
+
+  function request(units){
+    for(const unit of units)MetaBuilds.request(unit);
+    return units.some(unit=>{
+      const {revision,phase}=MetaBuilds.connection(unit);
+      return revision===Academy.revision&&(phase==='queued'||phase==='checking');
+    })?'checking':'unavailable';
+  }
+  function card(item,emblem,goal,result){
+    const name=byId[item].name;
+    if(result.status==='none'){
+      return `<p class="holder-advice-message">No S/A build uses ${esc(name)}${emblem?' yet this patch':''}.</p>`;
+    }
+    if(!result.match){
+      const message=result.status==='checking'?`Checking live MetaTFT builds for ${name}…`:
+        result.status==='outside'?`${name} has a MetaTFT build, but no available target comp includes a holder.`:
+          `Live MetaTFT builds are incomplete for ${name}.`;
+      return `<p class="holder-advice-message">${esc(message)}</p>`;
+    }
+    const {guide,match:{unit,build}}=result,champion=MetaBuilds.champion(unit).name;
+    const different=guide.id!==goal?.id;
+    const verdict=emblem&&different?`Pivot to ${guide.title} with ${champion}`:
+      `${champion} holds ${name} in ${guide.title}`;
+    const reason=emblem?different&&goal
+      ?`No ranked Academy guide uses this emblem. This is the best supported pivot from ${goal.title}.`
+      :'No ranked Academy guide uses this emblem. This comp has a live S/A build for it.':
+      different?`No S/A holder in ${goal.title}.`:'';
+    const buildItems=build.ids.map(id=>`<span title="${esc(byId[id].name)}">${icon(id)}<span>${esc(byId[id].name)}</span></span>`).join('');
+    return `<article class="holder-advice-card panel" data-holder-item="${esc(item)}">
+      <div class="holder-advice-title">${icon(item)}<div>
+        <h3>${esc(verdict)}</h3>${emblem?`<span>${esc(name)}</span>`:''}
+      </div></div>
+      <div class="holder-advice-build">${buildItems}</div>
+      <p class="holder-advice-stats">MetaTFT <b>${build.tier}</b> · ${build.avg.toFixed(2)} avg place · ${build.games.toLocaleString()} games</p>
+      ${reason?`<p class="holder-advice-reason">${esc(reason)}</p>`:''}
+      ${emblem&&different?`<button type="button" data-choose-comp="${esc(guide.id)}">Switch goal to ${esc(guide.title)}</button>`:''}
+    </article>`;
+  }
+  function draw(){
+    const goal=CompFinder.goalGuide(state);
+    const items=HolderAdvisor.items(state,goal,ranked);
+    const next=Academy.live?[...items].map(([item,emblem])=>
+      card(item,emblem,goal,HolderAdvisor.find(item,emblem,goal,ranked,request))).join(''):'';
+    if(next!==html){html=next;section.innerHTML=next;}
+    section.hidden=!next;
+  }
+  const previous=render;
+  render=function(){
+    previous();
+    ranked=Academy.live&&state.queue.some(q=>q.done)?CompFinder.ranked(state):[];
+    draw();
+  };
+  document.addEventListener('carousel-meta-updated',()=>{
+    if(scheduled)return;
+    scheduled=true;
+    queueMicrotask(()=>{scheduled=false;draw();});
+  });
+  // Recheck results on focus and expiry even if no queue champion changed.
+  window.addEventListener('focus',draw);
+  setInterval(()=>{if(!document.hidden)draw();},60000);
   render();
 })();
 

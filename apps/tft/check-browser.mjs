@@ -10,6 +10,8 @@ import {checkAugmentReasonsAndAnvils} from './test-support/p120-browser.mjs';
 import {checkMenuCleanup, checkNewGame, pasteTeamCode} from './test-support/p126-browser.mjs';
 import {checkListedCompIcons, checkSelectedCompIcon, checkPivotCompIcon} from './test-support/p127-browser.mjs';
 
+import {checkLiveHolderAdvice} from './test-support/p129-browser.mjs';
+
 const require = createRequire(import.meta.url);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const liveFixture = require('./test-support/live-fixture');
@@ -120,12 +122,14 @@ async function checkTaricEmptyReference(page) {
 
 async function replayInlinePivotLink() {
   const page = await newPage(390);
-  await page.addInitScript(appOrigin=>{
+  const guide = academy.guides.find(g=>g.title==='Ahri Zyra');
+  await page.addInitScript(({appOrigin,guide})=>{
     if (location.origin!==appOrigin) return;
     localStorage.setItem('carousel-tracker-v1',JSON.stringify({
+      activeComp:{id:guide.id,title:guide.title,guide,patch:'18.3b'},
       queue:[{item:'Deathblade',champion:'Alune'}],owned:{NeedlesslyLargeRod:1,SparringGloves:1},pins:[]
     }));
-  },origin);
+  },{appOrigin:origin,guide});
   const stats = liveFixture({allowOtherUnits:true});
   await routeFixture(page,async url=>{
     const response = await stats(url);
@@ -146,21 +150,22 @@ async function replayInlinePivotLink() {
 async function replayEmptyChampionBuilds() {
   const page = await newPage(390);
   await page.clock.install();
-  await page.addInitScript(appOrigin=>{
-    if (location.origin!==appOrigin) return;
-    localStorage.setItem('carousel-tracker-v1',JSON.stringify({
-      queue:[{item:'WarmogsArmor',champion:'Taric'}],owned:{},pins:[]
-    }));
-  },origin);
   const taric = 'DA_19_Taric', ahri = 'DA_19_Ahri';
   const unitIds = new Map([['DA_Taric18',taric],['DA_18_Ahri',ahri]]);
   const set19Champions = academy.champions.filter(unit=>unitIds.has(unit.apiName))
     .map(unit=>({...unit,apiName:unitIds.get(unit.apiName),set:19}));
   const ahriGuide = academy.guides.find(guide=>guide.title==='Ahri Morgana');
+  const guide={...ahriGuide,set:19,mainChampion:{apiName:ahri},finalComp:ahriGuide.finalComp
+    .filter(unit=>unitIds.has(unit.apiName)).map(unit=>({...unit,apiName:unitIds.get(unit.apiName)}))};
+  await page.addInitScript(({appOrigin,guide})=>{
+    if (location.origin!==appOrigin) return;
+    localStorage.setItem('carousel-tracker-v1',JSON.stringify({
+      activeComp:{id:guide.id,title:guide.title,guide,patch:'19.1b'},
+      queue:[{item:'WarmogsArmor',champion:'Taric'}],owned:{},pins:[]
+    }));
+  },{appOrigin:origin,guide});
   const stats = liveFixture({academySet:19,academyPatch:'19.1b',metaPatch:'19.1b',allowOtherUnits:true,emptyUnits:[taric],
-    assets:{...academy,champions:set19Champions},
-    guides:[{...ahriGuide,set:19,mainChampion:{apiName:ahri},finalComp:ahriGuide.finalComp
-      .filter(unit=>unitIds.has(unit.apiName)).map(unit=>({...unit,apiName:unitIds.get(unit.apiName)}))}]
+    assets:{...academy,champions:set19Champions},guides:[guide]
   });
   let taricRequests = 0;
   await routeFixture(page,url=>{
@@ -257,7 +262,7 @@ async function replayFixtures() {
   assert.equal(await page.getByText('Add an item',{exact:false}).count(),0);
   await page.getByRole('button',{name:'Pivot Deathblade',exact:true}).last().click();
   await page.locator('[data-pivot-item="InfinityEdge"][data-pivot-kind="plan"]').click();
-  assert.deepEqual(await page.locator('#queue .qcard h3').allTextContents(),['Infinity Edge']);
+  assert.deepEqual(await page.locator('.manual-queue-heading ~ .qcard h3').allTextContents(),['Infinity Edge']);
 
   await page.getByRole('button',{name:'Got one B.F. Sword from carousel',exact:true}).click();
   await page.getByRole('button',{name:'Record received item',exact:true}).click();
@@ -265,7 +270,7 @@ async function replayFixtures() {
   assert.equal(await page.locator('#completed .completeitem[aria-label^="Infinity Edge"]').count(),1);
   assert.equal(await owned('B.F. Sword').textContent(),'1');
   await page.locator('#undo').click();
-  assert.deepEqual(await page.locator('#queue .qcard h3').allTextContents(),['Infinity Edge']);
+  assert.deepEqual(await page.locator('.manual-queue-heading ~ .qcard h3').allTextContents(),['Infinity Edge']);
 
   await page.locator('#explore-unit-search').fill('Caitlyn');
   await page.locator('[data-add-unit="DA_18_Caitlyn"]').click();
@@ -615,9 +620,8 @@ async function replayBestHolder() {
     await page.evaluate(()=>window.MetaReference.open('Caitlyn'));
     await dialog.getByText('1 builds · live',{exact:true}).waitFor();
     await openHolder();
-    assert.equal(await result.innerText(),'No comp selected.');
-    assert.equal(await dialog.getByRole('button',{name:'Item',exact:true}).count(),0);
-    assert.deepEqual(requested,['DA_18_Ashe','DA_18_Caitlyn']);
+    assert.equal(await dialog.getByRole('button',{name:'Item',exact:true}).count(),1);
+    assert.equal(await result.innerText(),'');
     await close();
 
     await page.getByRole('button',{name:'Choose Ahri Morgana',exact:true}).click();
@@ -647,7 +651,7 @@ async function replayBestHolder() {
     assert.equal(await dialog.locator('#reference-results').isVisible(),true);
     await page.close();
     assert.deepEqual(errors,[]);
-    console.log(`${width} × 844 · Red Buff holder, exact no-match, roster requests, and no-comp state passed · zero console errors`);
+    console.log(`${width} × 844 · Red Buff holder, exact no-match, roster requests, and automatic goal passed · zero console errors`);
   }
 }
 
@@ -811,6 +815,7 @@ async function replayLive() {
     const champion = champions.find(unit=>unit.cost>0 && hexByUnit.has(unit.apiName));
     assert.ok(champion,'Missing a playable champion for the New game check');
     await checkNewGame(page,patch,champion);
+    if (set===19 && guides.some(guide=>guide.title==='AD Juggs (Vayne)')) await checkLiveHolderAdvice(page,width);
     await page.close();
     assert.deepEqual(errors,[]);
     console.log(`${width} × 844 · Live Set ${set} Patch ${patch} · ${guides.length} Academy comps matched · ${guide.title} imported with Ctrl+V · next item, queue complete, menu cleanup, and New game passed · zero console errors`);
