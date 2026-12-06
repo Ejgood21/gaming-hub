@@ -3,7 +3,7 @@ import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
 import {checkAugmentReferencesAndCarousel, checkChampionStats, checkAugmentRerolls, checkCompFlipAndGrants, checkEmblemAiming, checkKarmaBoardAndOffers, checkRecordReceived} from './test-support/p112-browser.mjs';
 import {checkChampionOptionalPlay} from './test-support/p116-browser.mjs';
-import {checkComponentPriorities} from './test-support/p117-browser.mjs';
+import {checkComponentPriorities, componentPriorityGuide} from './test-support/p117-browser.mjs';
 import {checkStyleAndText} from './test-support/p118-browser.mjs';
 import {checkCompactEntries} from './test-support/p119-browser.mjs';
 import {checkAugmentReasonsAndAnvils} from './test-support/p120-browser.mjs';
@@ -548,7 +548,7 @@ async function replayAugmentFixtures() {
   const liveOffers = new Map(rankReplay.augments.map(augment=>[augment.apiName,augment]));
   const savedChampions = new Map(academy.champions.map(champion=>[champion.apiName,champion]));
   const fixture = liveFixture({
-    academyPatch:'18.7',metaPatch:'18.7',allowOtherUnits:true,guides:rankReplay.guides,
+    academyPatch:'18.7',metaPatch:'18.7',allowOtherUnits:true,guides:[...rankReplay.guides,componentPriorityGuide],
     assets:{
       ...rankReplay,
       augments:academy.augments.map(augment=>liveOffers.get(augment.apiName)||augment),

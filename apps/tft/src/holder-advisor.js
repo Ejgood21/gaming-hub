@@ -70,7 +70,7 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
       const tier=row=>CompFinder.tierRank(row.guide.tier);
       const fit=row=>Math.min(96,row.itemScore)+Math.min(36,row.componentScore);
       const compareFit=(a,b)=>tier(a)-tier(b)||fit(b)-fit(a);
-      candidates.sort(compareFit);
+      candidates.sort((a,b)=>compareFit(a,b)||Number(b.guide.id===goal?.id)-Number(a.guide.id===goal?.id));
       const compareBuild=MetaBuilds.compareEmblemHolders;
       for(let start=0;start<candidates.length;){
         let end=start+1;

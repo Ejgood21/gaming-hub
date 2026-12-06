@@ -26,6 +26,7 @@ componentToggle.addEventListener('click',()=>{
 });
 function render(){
  const focus=document.activeElement?.dataset.focus;
+ CompFinder.autoGoal(state);
  QueueOrder.ensure(state);
  const guide=CompFinder.goalGuide(state),goalPlan=CompFinder.goalPlan(state);
  const title=guide?.title||state.activeComp?.title;

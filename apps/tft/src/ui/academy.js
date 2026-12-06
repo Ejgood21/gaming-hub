@@ -62,7 +62,6 @@ const AcademyUI=(() => {
     if(controller!==request)return false;
     checking=false;error=result.notice||'';
     if(result.updated){
-      CompFinder.autoGoal(state);
       try{localStorage.setItem(Academy.cacheKey,JSON.stringify(Academy.snapshot));}catch{}
     }
     render();

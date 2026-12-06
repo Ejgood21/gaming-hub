@@ -346,8 +346,8 @@ export async function checkCompFlipAndGrants(page) {
   await aim('Mamawood');
   await open.click();
   assert.deepEqual((await saved(page)).augmentOffers.ids,before);
-  await namedVerdict(offer(0),'avoid','Do not take Upward Mobility');
-  assert.equal(await offer(0).locator('.augment-phrase').textContent(),'No clear fit for Mamawood');
+  await namedVerdict(offer(0),'decent','Decent: Upward Mobility');
+  assert.equal(await offer(0).locator('.augment-phrase').textContent(),'Can help Mamawood');
   await namedVerdict(offer(1),'take','Take Speedy Double Kill');
 
   const checkGrant = async (slot, item, name) => {

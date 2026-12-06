@@ -35,7 +35,7 @@ export async function checkCompactEntries(page,width) {
   assert.equal(await select.locator('option').first().textContent(),'Not chosen yet');
   assert.equal(await augment.getByText('Not chosen yet',{exact:true}).isVisible(),true);
   assert.equal(await page.locator('#explore-mode').isVisible(),false);
-  assert.equal(await carouselFollows('.workspace'),1);
+  assert.equal(await carouselFollows('#next-build'),1);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
 
   await unitSearch.fill('Cait');
@@ -46,7 +46,7 @@ export async function checkCompactEntries(page,width) {
   await twoStars.click();
   assert.equal(await twoStars.getAttribute('aria-pressed'),'true');
   await panel.getByRole('button',{name:'Browse',exact:true}).click();
-  const unitPicker = page.getByRole('dialog',{name:'Your champions',exact:true});
+  const unitPicker = page.getByRole('dialog',{name:/^Shop flags · /});
   await unitPicker.getByRole('searchbox').fill('Cait');
   assert.equal(await unitPicker.getByRole('button',{name:'Remove Caitlyn',exact:true}).getAttribute('aria-pressed'),'true');
   await unitPicker.getByRole('button',{name:'Close champion picker',exact:true}).click();

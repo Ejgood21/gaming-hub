@@ -73,6 +73,8 @@ export async function checkLiveHolderAdvice(page, width) {
   else await pivot.click();
   await checkAdviceGoal(page,destination);
   await checkHolderCard(page,emblem,new RegExp('holds Arcanist Emblem in '+RegExp.escape(destination)));
+  const pending=await page.evaluate(()=>JSON.parse(localStorage.getItem('carousel-tracker-v1')).queue.filter(q=>!q.done));
+  assert.ok(pending.length&&pending.every(q=>q.sourceComp===destination));
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
   console.log(`${width} × 844 · live emblem, exact no-use, in-comp and cross-comp holders, and one-tap goal pivot to ${destination} passed`);
 }

@@ -68,8 +68,8 @@ export async function checkAugmentReasonsAndAnvils(page,width) {
 
   const single = await enterAugment('Upward Mobility');
   const singleReason = single.locator('.augment-phrase');
-  assert.equal(await singleReason.textContent(),'No clear fit for Yi Rengar');
-  assert.equal(await singleReason.locator('img.champ-icon').count(),0);
+  assert.equal(await singleReason.textContent(),'Can help Yi Rengar');
+  assert.equal(await singleReason.locator('img.champ-icon').count(),1);
   await single.getByText('Why and effect',{exact:true}).click();
   assert.doesNotMatch(await single.innerText(),/Academy recommends this augment|Fits your comp|Decent for your comp/i);
   await single.locator('.augment-description').getByText(/Buying XP costs/).waitFor();
@@ -87,8 +87,8 @@ export async function checkAugmentReasonsAndAnvils(page,width) {
   await openFromTop(augmentButton,chooser);
   const two = await enterAugment('Nesting Anvils');
   const twoReason = two.locator('.augment-phrase');
-  assert.deepEqual(ordered(await twoReason.locator('.inline-entity > span:last-child').allTextContents()),['Adaptor Reroll','Yi Rengar']);
-  assert.equal(await twoReason.locator('img.champ-icon').count(),2);
+  assert.equal(await twoReason.textContent(),'Fits Yi Rengar');
+  assert.equal(await twoReason.locator('img.champ-icon').count(),1);
   assert.ok(await chooser.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await two.getByRole('button',{name:'Took this',exact:true}).click();
   await chooser.waitFor({state:'hidden'});
