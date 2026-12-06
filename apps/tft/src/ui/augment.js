@@ -56,7 +56,7 @@ const AugmentUI=(()=>{
       const reasons=r.reasons.map(x=>x.text).filter(text=>text!==r.phrase&&text!==r.fitLead);
       if(reroll)reasons[0]=reroll.reason;
       const phrase=r.fitComps?.length
-        ? (r.fitLead?esc(r.fitLead)+' · ':'')+esc(r.fitPrefix)+' '+r.fitComps.map(comp=>IconUI.championLabel(comp.title,comp.mainChampion?.apiName||comp.title)).join(' · ')
+        ? (r.fitLead?esc(r.fitLead)+' · ':'')+esc(r.fitPrefix)+' '+r.fitComps.map(comp=>IconUI.compLabel(comp)).join(' · ')
         : esc(r.phrase);
       const rounds=(r.rounds||[]).map(round=>`<button class="quiet" data-offer-move="${round}" data-augment-id="${esc(id)}">Enter at ${AugmentAdvisor.stages[round]}</button>`).join('');
       return `<article class="augment-offer ${active}" data-verdict="${r.verdict}">

@@ -26,7 +26,7 @@
       choices.set(guide.id,fit.blocked?fit.gateReason:fit.selectable?'':'This guide’s items are not available yet.');
     }
     const unavailable=choices.get(guide.id);
-    return `<div class="emblem-comp"><strong>${IconUI.championLabel(guide.title,guide.mainChampion?.apiName||guide.title)}</strong>
+    return `<div class="emblem-comp"><strong>${IconUI.compLabel(guide)}</strong>
       ${academyTierBadges(guide)}
       <button type="button" class="quiet" data-choose-comp="${esc(guide.id)}" aria-label="Choose ${esc(guide.title)}"
         ${unavailable?`disabled title="${esc(unavailable)}"`:''}>Aim here</button></div>`;

@@ -7,6 +7,7 @@ import {checkComponentPriorities} from './test-support/p117-browser.mjs';
 import {checkStyleAndText} from './test-support/p118-browser.mjs';
 import {checkCompactEntries} from './test-support/p119-browser.mjs';
 import {checkAugmentReasonsAndAnvils} from './test-support/p120-browser.mjs';
+import {checkListedCompIcons, checkSelectedCompIcon, checkPivotCompIcon} from './test-support/p127-browser.mjs';
 
 const require = createRequire(import.meta.url);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -648,6 +649,39 @@ async function replayBestHolder() {
   }
 }
 
+async function replayCompIcons() {
+  const styles = ['1-Cost Reroll','2-Cost Reroll','3-Cost Reroll','4-Cost Fast 8','Fast 9','Future style',undefined];
+  const stickers = [0,1,2,3,9,10,11,12,-1,4,5,6,7,8,undefined];
+  const guides = academy.guides.map((guide,n)=>({
+    ...guide,style:styles[n%styles.length],sticker:stickers[n%stickers.length],
+    ...(n===0?{
+      mainAugment:{apiName:darkRitual,disabled:true},
+      mainItem:{apiName:'DA_18_EmblemLunar'}
+    }:n===1?{mainAugment:{apiName:darkRitual}}:{})
+  }));
+  const guide = guides.find(g=>g.title==='Ahri Morgana');
+  for (const width of [390,1440]) {
+    const page = await newPage(width);
+    await routeFixture(page,liveFixture({guides,allowOtherUnits:true}));
+    await page.goto(origin);
+    await page.locator('#academy-status').getByText(/^Live · Patch /).waitFor();
+    await checkListedCompIcons(page,guides,academy);
+    await page.locator('#explore-unit-search').fill('Caitlyn');
+    await page.getByRole('button',{name:'Add Caitlyn',exact:true}).click();
+    await page.getByRole('button',{name:'Caitlyn 2 stars',exact:true}).click();
+    await page.locator('#owned-item-search').fill('rageblade');
+    await page.locator('[data-owned-quick="GuinsoosRageblade"]').click();
+    await page.getByRole('button',{name:'Choose Ahri Morgana',exact:true}).click();
+    await checkSelectedCompIcon(page,guide,academy);
+    await checkPivotCompIcon(page,guides,academy);
+    await page.getByRole('button',{name:'Explore builds',exact:true}).click();
+    await checkListedCompIcons(page,guides,academy);
+    await page.close();
+    assert.deepEqual(errors,[]);
+    console.log(`${width} × 844 · comp icon fixture · styles, silver fallback, stickers, secondaries, pivot, and Final board passed · zero console errors`);
+  }
+}
+
 async function replayLive() {
   for (const width of [390,1440]) {
     const page = await newPage(width,process.env.TFT_BROWSER_IGNORE_HTTPS_ERRORS==='1');
@@ -686,6 +720,7 @@ async function replayLive() {
     assert.deepEqual(listed.sort(),guides.map(guide=>[
       guide.title,'https://tftacademy.com/tierlist/comps/'+encodeURIComponent(guide.compSlug||''),guide.tier
     ]).sort());
+    await checkListedCompIcons(page,guides,academy);
 
     const championResponse = academyResponses.get(`/api/assets/champions?set=${set}`);
     assert.ok(championResponse,'Missing live Academy champions for Set '+set);
@@ -708,6 +743,7 @@ async function replayLive() {
     assert.match(await page.locator('#comp-feedback').innerText(),/^[1-9]\d* targets/);
     await dialog.waitFor({state:'hidden'});
     assert.equal(await page.locator('#app-title').innerText(),guide.title);
+    await checkSelectedCompIcon(page,guide,academy);
     const plan = await page.evaluate(()=>JSON.parse(localStorage.getItem('carousel-tracker-v1')));
     assert.equal(plan.activeComp.code,teamCode);
     assert.equal(plan.activeComp.patch,patch);
@@ -751,6 +787,7 @@ async function replayLive() {
 }
 
 try {
+  await replayCompIcons();
   if (process.argv.includes('--live')) await replayLive();
   else {
     await replayInlinePivotLink();

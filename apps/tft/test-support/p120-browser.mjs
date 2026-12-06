@@ -88,7 +88,7 @@ export async function checkAugmentReasonsAndAnvils(page,width) {
   await openFromTop(augmentButton,chooser);
   const two = await enterAugment('Nesting Anvils');
   const twoReason = two.locator('.augment-phrase');
-  assert.deepEqual(ordered(await twoReason.locator('.inline-entity > span').allTextContents()),['Adaptor Reroll','Yi Rengar']);
+  assert.deepEqual(ordered(await twoReason.locator('.inline-entity > span:last-child').allTextContents()),['Adaptor Reroll','Yi Rengar']);
   assert.equal(await twoReason.locator('img.champ-icon').count(),2);
   assert.ok(await chooser.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await two.getByRole('button',{name:'Took this',exact:true}).click();
