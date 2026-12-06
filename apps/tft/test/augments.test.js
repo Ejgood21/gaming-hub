@@ -17,6 +17,12 @@ const tears = 'DA_FlowingTears';
 const kingslayer = 'DA_Kingslayer';
 const mobility = 'DA_UpwardMobility';
 const implants = 'DA_CyberneticImplants_Gold';
+const recombobulator = 'DA_Recombobulator';
+const fighter = 'DA_FighterApprentice';
+const grabBag = 'DA_SmallGrabBag';
+const exchange = 'test:board-exchange';
+const renekton = 'DA_Renekton19';
+const lostCarry = 'Replaces your whole board — your 3-star Renekton would be gone.';
 
 function setup(ids) {
   const guide = {...apFast9, augments:[{apiName:mobility}]};
@@ -24,6 +30,23 @@ function setup(ids) {
   const plan = {queue:[{uid:'blue', item:'BlueBuff'}], owned:{}, pins:[], activeComp:{guide},
     augmentOffers:{...model.AugmentAdvisor.newOffers(0), ids:[...ids]}};
   return {plan, ...model};
+}
+
+function rerollSetup({requireLive = false} = {}) {
+  const guide = {id:'renekton-reroll',title:'Lifeguard on Duty Renekton',tier:'A',style:'2-Cost Reroll',set:19,
+    mainChampion:{apiName:renekton},finalComp:[{apiName:renekton,stars:3,items:['DA_InfinityEdge']}]};
+  const augments = [...academy.augments,
+    {apiName:fighter,name:'Fighter Apprentice',tier:1,stages:['3-2'],
+      description:'Gain Sparring Gloves. After 3 player combats, gain a Chain Vest.'},
+    {apiName:exchange,name:'Board Exchange',tier:1,stages:['3-2'],
+      description:'Gain an Infinity Edge. Permanently replace every champion on your board with a different champion. Gain 5 free rerolls.'}
+  ];
+  const champions = [...academy.champions,{apiName:renekton,name:'Renekton',cost:2,role:'Attack Fighter',traits:[]}];
+  const patch = '19.1b';
+  const model = createModel({academy:{...academy,set:19,patch,guides:[guide],augments,champions},meta,core,requireLive});
+  const plan = {activeComp:{id:guide.id,guide,patch},owned:{},pins:[],currentUnits:[{apiName:renekton,stars:3}],
+    queue:[{uid:'edge',item:'InfinityEdge',champion:'Renekton'}],augmentOffers:model.AugmentAdvisor.newOffers(1)};
+  return {plan,guide,...model};
 }
 
 const verdicts = result => result.rows.map(row=>row.verdict);
@@ -84,6 +107,81 @@ test('a same-rarity Academy alternative produces a named blue reroll card', () =
       ['avoid','Do not take Kingslayer','No clear fit for AP Fast 9']
     ]
   });
+});
+
+test('the Renekton reroll offers veto Recombobulator and pick an actual item fit', () => {
+  const {plan,AugmentAdvisor} = rerollSetup();
+  for (const [slot,id] of [recombobulator,fighter,grabBag].entries()) {
+    assert.equal(AugmentAdvisor.enter(plan,slot,id),true);
+  }
+  const result = AugmentAdvisor.compare(plan);
+  assert.deepEqual(verdicts(result),['avoid','take','decent']);
+  assert.equal(result.rows[0].phrase,lostCarry);
+  assert.deepEqual(result.rows[0].reasons,[{text:lostCarry}]);
+  assert.equal(result.rows[0].score,0);
+  assert.equal(result.best.augment.apiName,fighter);
+  assert.deepEqual(result.best.reasons,[{text:'Offers a component your current targets need · Sparring Gloves'}]);
+});
+
+test('the transform clause vetoes strong grants and featured backing under another name', () => {
+  const {plan,guide,AugmentAdvisor,CompFinder} = rerollSetup();
+  const {augmentFit} = CompFinder;
+  const augment = CompFinder.augment(exchange);
+  const fit = AugmentAdvisor.context(plan).fit;
+  const grants = {...augment,description:'Gain an Infinity Edge. Gain 5 free rerolls.'};
+  assert.equal(augmentFit.score(grants,guide,fit).points,5);
+  assert.equal(augmentFit.score(augment,guide,fit).points,0);
+  guide.mainAugment = {apiName:exchange};
+  assert.equal(augmentFit.score(grants,guide,fit).points,18);
+  assert.equal(augmentFit.score(augment,guide,fit).points,0);
+  plan.augmentOffers.ids[0] = exchange;
+  const result = AugmentAdvisor.compare(plan);
+  assert.deepEqual(verdicts(result),['avoid']);
+  assert.equal(result.rows[0].phrase,lostCarry);
+  assert.equal(result.best,undefined);
+  assert.notEqual(result.action,'take');
+  for (const description of [
+    "Replace your board's items with random items. Gain 5 free rerolls.",
+    'Champions on your bench permanently transform into random champions. Gain 5 free rerolls.',
+    'During combat, your fielded champions transform into dragons. Gain 5 free rerolls.'
+  ]) assert.equal(augmentFit.transformsBoard({description}),false,description);
+});
+
+test('fully entered offers with every option vetoed or no fit give a no-fit verdict', () => {
+  const {plan,guide,Academy,AugmentAdvisor,CompFinder} = rerollSetup();
+  const third = {apiName:'test:swap',name:'Swap',tier:2,stages:['3-2'],
+    description:'Your entire board is permanently replaced with random units. Gain 10 gold.'};
+  Academy.useSnapshot({...Academy.snapshot,augments:[...Academy.snapshot.augments,third]});
+  guide.mainAugment = {apiName:exchange};
+  for (const ids of [[recombobulator,exchange,third.apiName],[kingslayer,'DA_Pilfer','DA_PandorasBench']]) {
+    plan.augmentOffers.ids = ids;
+    assert.ok(ids.every(id=>CompFinder.augment(id)));
+    const result = AugmentAdvisor.compare(plan);
+    assert.equal(result.action,'unknown');
+    assert.equal(result.message,'None of these fit your comp. Reroll if available.');
+    assert.equal(result.best,undefined);
+    assert.deepEqual(verdicts(result),['avoid','avoid','avoid']);
+    assert.deepEqual(result.rerolls,[]);
+  }
+});
+
+test('the veto remains visible with saved data while positive advice waits for live data', () => {
+  const {plan,Academy,AugmentAdvisor} = rerollSetup({requireLive:true});
+  plan.augmentOffers.ids = [recombobulator,fighter,grabBag];
+  const saved = AugmentAdvisor.compare(plan);
+  assert.equal(saved.message,'Live augment data unavailable. Refresh live data to compare offers.');
+  assert.equal(saved.best,undefined);
+  assert.deepEqual(verdicts(saved),['avoid','unavailable','unavailable']);
+  assert.equal(saved.rows[0].phrase,lostCarry);
+  Academy.live = true;
+  const patch = plan.activeComp.patch;
+  plan.activeComp.patch = '19.1';
+  const outdated = AugmentAdvisor.compare(plan);
+  assert.equal(outdated.message,'Live goal unavailable for these offers.');
+  assert.deepEqual(verdicts(outdated),['avoid','unavailable','unavailable']);
+  assert.equal(outdated.rows[0].phrase,lostCarry);
+  plan.activeComp.patch = patch;
+  assert.equal(AugmentAdvisor.compare(plan).best.augment.apiName,fighter);
 });
 
 test('augment verdicts distinguish the pick, decent fit, eligible rerolls and unsupported offers', () => {

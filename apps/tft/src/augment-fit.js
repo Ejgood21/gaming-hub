@@ -6,9 +6,22 @@ module.exports = function createAugmentFit({Academy, DATA, byId}) {
   const attack = {type:'AD', stat:'Attack Damage', effect:/\battack damage\b/i, role:/^Attack\b/i, item:/^(?:DA_)?Deathblade$/};
   const magic = {type:'AP', stat:'Ability Power', effect:/\bability power\b/i, role:/^Magic\b/i, item:/^(?:DA_)?(?:RabadonsDeathcap|ArchangelsStaff)$/};
   const damageProfiles = [attack, magic];
+  const board = String.raw`(?:your\s+(?:(?:whole|entire)\s+)?board|(?:champions|units|(?:each|every)\s+(?:champion|unit))\s+(?:currently\s+)?on\s+(?:your|the)\s+board|(?:fielded|deployed)\s+(?:champions|units)|all\s+(?:of\s+)?your\s+(?:champions|units))`;
+  const change = String.raw`(?:transform(?:s|ed)?|replace[sd]?|turn(?:s|ed)?|convert(?:s|ed)?)`;
+  const modifiers = String.raw`(?:(?:are|is|will|be|all|permanently|immediately|now)\s+)*`;
+  const destination = String.raw`(?:\s+${modifiers}(?:into|with|by|to)\b|(?=,|$))`;
+  const boardChange = new RegExp(String.raw`\b(?:${board}\s+${modifiers}${change}|${change}\s+${modifiers}(?:your\s+)?${board})${destination}`, 'i');
+  const temporary = /\btemporar(?:y|ily)\b|\b(?:during |until (?:the end of )?|for (?:the rest of )?)(?:(?:this|the|one|1|next) )?combat\b|\bfor \d+ (?:seconds?|rounds?)\b/i;
   const isDamageDealer = (unit, profile) => profile.role.test(unit.role) && !/\bTank\b/i.test(unit.role);
   const recommendation = (guide, id) => guide?.mainAugment?.apiName === id ? 'featured' :
     guide?.augments?.some(a => a.apiName === id) ? 'listed' : '';
+
+  function transformsBoard(augment) {
+    return (augment.description || '').split(/[.!?;\n]+/).some(clause => {
+      const text = clause.trim();
+      return boardChange.test(text) && (/\bpermanently\b/i.test(text) || !temporary.test(text));
+    });
+  }
 
   function context(plan, guide, targets, placedItems) {
     const needed = {};
@@ -102,9 +115,11 @@ module.exports = function createAugmentFit({Academy, DATA, byId}) {
   return {
     context,
     damageMismatch,
+    transformsBoard,
     recommendation,
     hasRecommendations: guide => !!(guide?.mainAugment?.apiName || guide?.augments?.length),
     score(augment, guide, fitContext) {
+      if (transformsBoard(augment)) return {points: 0, text: 'Replaces your whole board'};
       const academy = recommendation(guide, augment.apiName);
       if (academy === 'featured') return {points: 18, text: 'Academy featured augment', academy};
       if (academy === 'listed') return {points: 14, text: 'Academy recommends this augment', academy};

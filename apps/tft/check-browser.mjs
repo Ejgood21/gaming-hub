@@ -9,8 +9,8 @@ import {checkCompactEntries} from './test-support/p119-browser.mjs';
 import {checkAugmentReasonsAndAnvils} from './test-support/p120-browser.mjs';
 import {checkMenuCleanup, checkNewGame, pasteTeamCode} from './test-support/p126-browser.mjs';
 import {checkListedCompIcons, checkSelectedCompIcon, checkPivotCompIcon} from './test-support/p127-browser.mjs';
-
 import {checkLiveHolderAdvice} from './test-support/p129-browser.mjs';
+import {checkBoardTransformVeto} from './test-support/p130-browser.mjs';
 
 const require = createRequire(import.meta.url);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -761,8 +761,11 @@ async function replayLive() {
     const {champions} = await championResponse.json();
     const hexByUnit = new Map(champions.filter(unit=>unit.hexIndex && unit.traits?.length &&
       unit.apiName!=='TFT16_AnnieTibbers').map(unit=>[unit.apiName,unit.hexIndex.toUpperCase().padStart(3,'0').slice(0,3)]));
-    const guide = guides.find(g=>g.tier!=='X' && g.finalComp.some(unit=>unit.items?.length) &&
-      g.finalComp.filter(unit=>hexByUnit.has(unit.apiName)).length>=2);
+    const canImport = g => g.finalComp.some(unit=>unit.items?.length) &&
+      g.finalComp.filter(unit=>hexByUnit.has(unit.apiName)).length>=2;
+    const renekton = guides.find(guide=>guide.title==='Lifeguard on Duty Renekton' && guide.style==='2-Cost Reroll');
+    if (set===19) assert.ok(renekton && canImport(renekton),'Missing the live Renekton reroll guide');
+    const guide = renekton || guides.find(g=>g.tier!=='X' && canImport(g));
     assert.ok(guide,'Missing a live Academy guide with a team code and items');
     const hex = guide.finalComp.map(unit=>hexByUnit.get(unit.apiName)).filter(Boolean).slice(0,10);
     const teamCode = '02'+[...hex,...Array(10-hex.length).fill('000')].join('')+'TFTSet'+set;
@@ -771,7 +774,8 @@ async function replayLive() {
       const feedback = document.getElementById('comp-feedback').textContent;
       return feedback && !feedback.startsWith('Checking');
     },null,{timeout:25000});
-    assert.match(await page.locator('#comp-feedback').innerText(),/^[1-9]\d* targets/);
+    assert.match(await page.locator('#comp-feedback').innerText(),/^[1-9]\d* targets/,
+      (await warning.getAttribute('title'))||undefined);
     assert.equal(await page.locator('#team-code-dialog[open]').count(),0);
     assert.equal(await page.locator('#app-title').innerText(),guide.title);
     await checkSelectedCompIcon(page,guide,academy);
@@ -780,6 +784,10 @@ async function replayLive() {
     assert.equal(plan.activeComp.patch,patch);
     assert.ok(plan.queue.length>0);
     await checkNextItemBadge(page,plan);
+    if (renekton) {
+      const pick = await checkBoardTransformVeto(page);
+      console.log(`${width} × 844 · Live Renekton reroll offers · Recombobulator and Pandora's Box vetoed · ${pick}`);
+    }
 
     if (set===19 && champions.some(unit=>unit.apiName==='DA_19_Ahri')) {
       await page.locator('#queue [data-champion-builds]').first().click();
@@ -812,7 +820,7 @@ async function replayLive() {
       assert.equal(await page.getByRole('button',{name:'Refresh live data',exact:true}).isEnabled(),true);
       console.log(`${width} × 844 · Taric · ${builds.length} builds returned by MetaTFT · link replay passed · refresh enabled`);
     }
-    const champion = champions.find(unit=>unit.cost>0 && hexByUnit.has(unit.apiName));
+    const champion = champions.find(unit=>unit.cost>0 && hexByUnit.has(unit.apiName) && !['Renekton','Ashe'].includes(unit.name));
     assert.ok(champion,'Missing a playable champion for the New game check');
     await checkNewGame(page,patch,champion);
     if (set===19 && guides.some(guide=>guide.title==='AD Juggs (Vayne)')) await checkLiveHolderAdvice(page,width);
