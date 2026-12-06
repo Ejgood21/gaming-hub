@@ -5,7 +5,9 @@ const {decodeMetaSnapshot} = require('./snapshots');
 module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker, PivotPlanner, meta}) {
   const cache=new Map();
   const freshness=15*60000;
+  const isReferenceBuild=b=>['S','A'].includes(b.tier)&&!b.items.includes('TFT_Emblem_CHANGEME');
   const compareReference=(a,b)=>'SA'.indexOf(a.tier)-'SA'.indexOf(b.tier)||b.score-a.score||b.games-a.games;
+  const compareEmblemHolders=(a,b)=>'SA'.indexOf(a.tier)-'SA'.indexOf(b.tier)||b.games-a.games||b.score-a.score;
   const key=entry=>JSON.stringify([entry.unit,entry.set,entry.patch]);
   const remember=(entry,source)=>{
     const id=key(entry),prior=cache.get(id);
@@ -77,7 +79,7 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
     referenceBuilds(name,data=this.find(name,true)?.entry){
       if(!this.isCurrentSet(data)||data.unit!==this.champion(name)?.apiName)return [];
       const seen=new Set();
-      return data.builds.filter(b=>['S','A'].includes(b.tier))
+      return data.builds.filter(isReferenceBuild)
         .sort(compareReference)
         .flatMap(b=>{
           const ids=b.items.map(id=>Academy.itemMap.get(id));
@@ -88,13 +90,21 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
           return [{...b,ids,stalePatch:!this.isCompatible(data)}];
         });
     },
-    bestHolder(units,item){
+    hasUnmappedHolderBuild(units,item){
+      return units.some(unit=>this.dataFor({champion:unit})?.builds.some(build=>{
+        if(!isReferenceBuild(build))return false;
+        const ids=build.items.map(id=>Academy.itemMap.get(id));
+        return ids.includes(item)&&ids.some(id=>!byId[id]);
+      }));
+    },
+    compareEmblemHolders,
+    bestHolder(units,item,compare=compareReference){
       return units.flatMap(unit=>{
         const data=this.dataFor({champion:unit});
         if(!data)return [];
-        const build=this.referenceBuilds(unit,data).find(b=>b.ids.includes(item));
+        const build=this.referenceBuilds(unit,data).filter(b=>b.ids.includes(item)).sort(compare)[0];
         return build?[{unit,build}]:[];
-      }).sort((a,b)=>compareReference(a.build,b.build))[0];
+      }).sort((a,b)=>compare(a.build,b.build))[0];
     },
     champion(name){
       if(!name)return;

@@ -20,7 +20,7 @@ export async function checkCompactEntries(page,width) {
   const itemSearch = panel.getByRole('searchbox',{name:'Add an owned completed item',exact:true});
   const augment = panel.getByRole('button',{name:'First augment',exact:true});
   const select = panel.locator('#first-augment');
-  const carouselFollows = selector => page.locator(`${selector} + .shopping`).count();
+  const carouselAboveQueue = () => page.locator('.climb-plan > .shopping + .workspace').count();
 
   await assertNoOpenerGuide(page);
   assert.doesNotMatch(await page.locator('body').innerText(),removedCopy);
@@ -35,7 +35,7 @@ export async function checkCompactEntries(page,width) {
   assert.equal(await select.locator('option').first().textContent(),'Not chosen yet');
   assert.equal(await augment.getByText('Not chosen yet',{exact:true}).isVisible(),true);
   assert.equal(await page.locator('#explore-mode').isVisible(),false);
-  assert.equal(await carouselFollows('.workspace'),1);
+  assert.equal(await carouselAboveQueue(),1);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
 
   await unitSearch.fill('Cait');
@@ -46,7 +46,7 @@ export async function checkCompactEntries(page,width) {
   await twoStars.click();
   assert.equal(await twoStars.getAttribute('aria-pressed'),'true');
   await panel.getByRole('button',{name:'Browse',exact:true}).click();
-  const unitPicker = page.getByRole('dialog',{name:'Your champions',exact:true});
+  const unitPicker = page.getByRole('dialog',{name:/^Shop flags · /});
   await unitPicker.getByRole('searchbox').fill('Cait');
   assert.equal(await unitPicker.getByRole('button',{name:'Remove Caitlyn',exact:true}).getAttribute('aria-pressed'),'true');
   await unitPicker.getByRole('button',{name:'Close champion picker',exact:true}).click();
@@ -85,7 +85,7 @@ export async function checkCompactEntries(page,width) {
   await assertNoOpenerGuide(page);
   const banner = page.locator('#augment-priority');
   assert.equal(await banner.locator('small').innerText(),'3-2: Item › Combat › Econ');
-  assert.equal(await page.locator('.climb-plan > .shopping:first-child').count(),1);
+  assert.equal(await carouselAboveQueue(),1);
   const chooser = page.getByRole('dialog',{name:'Choose your augment',exact:true});
   for (const activate of [()=>banner.click(),()=>banner.press('Enter'),()=>banner.press('Space')]) {
     await activate();

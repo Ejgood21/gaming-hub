@@ -8,7 +8,7 @@
   const dialog=(id,html)=>{const d=document.createElement('dialog');d.id=id;d.innerHTML=html;document.body.append(d);return d;};
   const receive=dialog('receive-dialog','<div class="modal-heading"><h2 id="receive-title">Received a completed item</h2><button data-close="receive-dialog" aria-label="Close item chooser">×</button></div><p>Completes the next matching target without spending loose components.</p><label class="receive-holder">For <select id="receive-champion"><option value="">Auto · next matching target</option></select></label><label for="receive-search" class="visuallyhidden">Find an item</label><input id="receive-search" class="search" type="search" placeholder="Find an item…"><div id="receive-items" class="receive-items"></div>');receive.setAttribute('aria-labelledby','receive-title');const receiveHolderPicker=IconUI.picker(document.getElementById('receive-champion'),'champion','Received item holder');
   function drawCraft(){
-    const options=OfflineTracker.craftOptions(state);craft.hidden=!options.length;
+    const options=OfflineTracker.craftOptions(CompFinder.goalPlan(state));craft.hidden=!options.length;
     document.getElementById('craft-options').innerHTML=options.map(q=>`<button class="craft-chip" data-craft="${q.uid}" data-focus="craft-${q.uid}" aria-label="Craft ${esc(byId[q.item].name)}${q.champion?' for '+esc(q.champion):''}">${icon(q.item)}<span class="craft-item-name">${esc(byId[q.item].name)}${q.champion?`<small>${esc(q.champion)}</small>`:''}</span></button>`).join('');
   }
   function drawReceive(){

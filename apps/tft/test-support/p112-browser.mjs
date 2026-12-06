@@ -176,7 +176,7 @@ export async function checkKarmaBoardAndOffers(page) {
   }
   const cards = dialog.locator('.augment-offer');
   assert.deepEqual(await cards.locator('.augment-phrase').allTextContents(),[
-    'Fits several comps','Wrong round — Academy lists it for 3-2 and 4-2','Can help Yi Rengar'
+    'Can help Yi Rengar','Wrong round — Academy lists it for 3-2 and 4-2','Can help Yi Rengar'
   ]);
   assert.equal(await cards.locator('details[open], .augment-fit-label, .augment-rarity').count(),0);
   assert.equal(await dialog.getByText('How this is compared',{exact:true}).count(),0);
@@ -346,8 +346,8 @@ export async function checkCompFlipAndGrants(page) {
   await aim('Mamawood');
   await open.click();
   assert.deepEqual((await saved(page)).augmentOffers.ids,before);
-  await namedVerdict(offer(0),'avoid','Do not take Upward Mobility');
-  assert.equal(await offer(0).locator('.augment-phrase').textContent(),'Only fits AP Fast 9');
+  await namedVerdict(offer(0),'decent','Decent: Upward Mobility');
+  assert.equal(await offer(0).locator('.augment-phrase').textContent(),'Can help Mamawood');
   await namedVerdict(offer(1),'take','Take Speedy Double Kill');
 
   const checkGrant = async (slot, item, name) => {

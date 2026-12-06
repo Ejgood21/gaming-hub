@@ -16,21 +16,20 @@
   priority.setAttribute('aria-describedby', 'augment-round-priority');
   const roundPriority = priority.querySelector('small');
   const workspace = document.querySelector('.workspace');
-  const plan = workspace.parentElement;
   const shopping = document.querySelector('.shopping');
   document.querySelector('.decision-controls').prepend(priority);
 
   function draw() {
-    roundPriority.hidden = !state.activeComp;
+    const guide = CompFinder.goalGuide(state);
+    roundPriority.hidden = !guide;
     if (state.activeComp) {
       // Reviewing the chooser does not advance the next unrecorded round.
       const next = AugmentAdvisor.slots(state).findIndex(id => !id);
       const round = next === -1 ? AugmentAdvisor.stages.length - 1 : next;
-      const guide = Academy.currentGuide(state) || Academy.guide(state);
       const style = guide?.style || guide?.title || '';
       const archetype = /reroll/i.test(style) ? 'reroll' : /fast\s*9\b/i.test(style) ? 'fast9' : 'flex';
       roundPriority.textContent = AugmentAdvisor.stages[round] + ': ' + priorities[archetype][round];
-      if (plan.firstElementChild !== shopping) plan.prepend(shopping);
+      if (shopping.nextElementSibling !== workspace) workspace.before(shopping);
     } else {
       roundPriority.textContent = '';
       if (shopping.previousElementSibling !== workspace) workspace.after(shopping);

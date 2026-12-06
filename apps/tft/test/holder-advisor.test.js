@@ -1,0 +1,95 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const {test} = require('node:test');
+const createModel = require('../src/model');
+const academy = require('../data/academy-18.3b.json');
+const core = require('../data/core-items.json');
+
+const ahri='DA_18_Ahri', morgana='DA_18_Morgana', caitlyn='DA_18_Caitlyn', taric='DA_Taric18';
+const brawler='DA_18_EmblemBrawler', coven='DA_18_EmblemCoven', placeholder='TFT_Emblem_CHANGEME';
+const build=(item,tier='S',games=100,score=.5)=>({
+  items:[item,'DA_HandOfJustice','DA_JeweledGauntlet'], tier, avg:3.5, games, score
+});
+const unit=(apiName,items=[])=>({apiName,items,stars:2});
+const guide=(id,tier,finalComp)=>({id,title:id,tier,set:18,finalComp,mainChampion:finalComp[0]});
+const goal=guide('Goal','A',[unit(ahri,['DA_Deathblade']),unit(morgana)]);
+const high=guide('Higher fit','A',[unit(caitlyn,['DA_InfinityEdge'])]);
+const less=guide('Lower fit','A',[unit(taric,['DA_WarmogsArmor'])]);
+
+function setup() {
+  const {Academy,MetaBuilds,CompFinder,HolderAdvisor}=createModel({
+    academy,core,meta:{units:[]},requireLive:true
+  });
+  const emblem=academy.items.find(i=>i.apiName===brawler);
+  Academy.useSnapshot({...academy,guides:[goal,high,less],
+    champions:academy.champions.filter(c=>[ahri,morgana,caitlyn,taric].includes(c.apiName)),
+    items:[...academy.items,{...emblem,apiName:placeholder,name:'Generic Emblem'}]});
+  Academy.live=true;
+  const cache=(unit,builds,source='live')=>MetaBuilds.cache({
+    unit,builds,set:'TFTSet18',patch:academy.patch,updated:Date.now(),fetchedAt:Date.now()
+  },source);
+  const plan={queue:[],pins:[],owned:{SparringGloves:1}};
+  CompFinder.choose(plan,goal.id);
+  const request=units=>{assert.ok(units.length);return 'checking';};
+  const find=(api,emblem=false,ranked=CompFinder.ranked(plan))=>
+    HolderAdvisor.find(Academy.itemMap.get(api),emblem,goal,ranked,request);
+  return {Academy,CompFinder,HolderAdvisor,cache,find,plan};
+}
+
+test('an emblem consults comp tier and owned-item fit before holder tier and games',()=>{
+  const {cache,find}=setup();
+  cache(ahri,[build(brawler,'S',900)]);
+  cache(morgana,[]);
+  cache(caitlyn,[build(brawler,'A',100)]);
+  cache(taric,[build(brawler,'S',400)]);
+  const rows=[
+    {guide:less,itemScore:0,componentScore:1},
+    {guide:goal,itemScore:0,componentScore:2},
+    {guide:high,itemScore:24,componentScore:0}
+  ];
+  assert.equal(find(brawler,true,rows).guide.id,high.id);
+  rows[0].guide={...less,tier:'S'};
+  assert.equal(find(brawler,true,rows).guide.id,less.id);
+  rows[0].guide=less;
+  rows[0].itemScore=23;
+  assert.equal(find(brawler,true,rows).match.unit,taric);
+});
+
+test('off-plan holders check the goal first, then use the strongest build in other targets',()=>{
+  const {Academy,HolderAdvisor,cache,find,plan}=setup();
+  cache(ahri,[build('DA_RedBuff','A')]);
+  cache(morgana,[]);
+  cache(caitlyn,[build('DA_RedBuff'),build('DA_BlueBuff','A')]);
+  cache(taric,[build('DA_BlueBuff'),build('DA_Quicksilver','B')]);
+  const redBuff=Academy.itemMap.get('DA_RedBuff');
+  plan.queue.push({uid:'off-plan',item:redBuff,done:true});
+  assert.deepEqual([...HolderAdvisor.items(plan,goal,[])],[[redBuff,false]]);
+  assert.equal(find('DA_RedBuff').match.unit,ahri);
+  assert.equal(find('DA_BlueBuff').match.unit,taric);
+  assert.equal(find('DA_Quicksilver').status,'none');
+});
+
+test('stale and incomplete scans cannot make a no-use claim, and placeholders never match',()=>{
+  const {cache,find}=setup();
+  cache(ahri,[build(placeholder)],'saved');
+  cache(morgana,[]);
+  cache(caitlyn,[build(coven,'B'),build(placeholder)]);
+  cache(taric,[]);
+  assert.equal(find(coven,true).status,'checking');
+  cache(ahri,[{...build(placeholder),items:[placeholder,coven,'DA_HandOfJustice']}]);
+  assert.equal(find(coven,true).status,'none');
+});
+
+test('automatic selection is live, keeps legacy tracking, and never replaces an existing goal',()=>{
+  const {Academy,CompFinder,plan}=setup();
+  const input={queue:[{item:'BlueBuff',uid:'old'}],owned:plan.owned,pins:[]};
+  Academy.live=false;
+  assert.equal(CompFinder.autoGoal(input),false);
+  Academy.live=true;
+  assert.equal(CompFinder.autoGoal(input),true);
+  assert.equal(input.activeComp.automatic,true);
+  assert.equal(input.queue.find(q=>q.uid==='old').unlinked,true);
+  assert.ok(!CompFinder.goalPlan(input).queue.some(q=>q.uid==='old'));
+  assert.equal(CompFinder.autoGoal(input),false);
+});

@@ -1,5 +1,5 @@
 (() => {
-  let expanded=false,catalogSignature='',exploring=false,lastComp=state.activeComp?.id||'',unitCost=0,specialType='all';
+  let expanded=false,catalogSignature='',exploring=false,lastComp=state.activeComp?.id||'',unitCost=0,specialType='all',suggestionsHTML='',alternativeHTML='';
   const panel=document.createElement('section');panel.id='comp-finder';panel.className='panel comp-finder';panel.setAttribute('aria-label','Explore builds');
   panel.innerHTML=`<div class="explore-inputs">
     <div class="explore-board">
@@ -67,7 +67,7 @@
   document.addEventListener('click',e=>{
     const b=e.target.closest('[data-choose-comp]');if(!b||b.disabled)return;
     const dialog=b.closest('dialog');
-    const scrollToPlan=panel.contains(b)||dialog;
+    const scrollToPlan=panel.contains(b)||dialog||b.closest('#holder-advice');
     try{
       mutate(()=>{
         CompFinder.choose(state,b.dataset.chooseComp);
@@ -86,7 +86,11 @@
   const search=panel.querySelector('#explore-unit-search'),results=panel.querySelector('#explore-unit-results');
   function unitButton(c,attr='data-add-unit'){
     const selected=(state.currentUnits||[]).some(u=>u.apiName===c.apiName);
-    return `<button ${attr}="${esc(c.apiName)}" class="unit-pick cost-${c.cost}" ${attr==='data-toggle-unit'?`aria-pressed="${selected}"`:''} aria-label="${attr==='data-toggle-unit'&&selected?'Remove':'Add'} ${esc(c.name)}"><span>${IconUI.champion(c.apiName)}${selected?'<b>✓</b>':''}</span><span>${esc(c.name)}</span><small>${c.cost}g</small></button>`;
+    const goal=CompFinder.goalGuide(state);
+    const target=goal?.finalComp.find(u=>u.apiName===c.apiName);
+    const stars=state.currentUnits?.find(u=>u.apiName===c.apiName)?.stars||0;
+    const flag=target&&stars<(target.stars||1)?`<small class="goal-shop-flag" title="${esc(goal.title)}">${stars?'Upgrade':'Goal unit'}</small>`:'';
+    return `<button ${attr}="${esc(c.apiName)}" class="unit-pick cost-${c.cost}" ${attr==='data-toggle-unit'?`aria-pressed="${selected}"`:''} aria-label="${attr==='data-toggle-unit'&&selected?'Remove':'Add'} ${esc(c.name)}"><span>${IconUI.champion(c.apiName)}${selected?'<b>✓</b>':''}</span><span>${esc(c.name)}${flag}</span><small>${c.cost}g</small></button>`;
   }
   function drawSearch(){const q=Academy.normalizeName(search.value);results.hidden=!q;results.innerHTML=q?CompFinder.champions().filter(c=>Academy.normalizeName(c.name).includes(q)).slice(0,12).map(c=>unitButton(c)).join('')||'<p class="finder-note">No champions found.</p>':'';}
   function drawUnitDialog(){
@@ -137,22 +141,25 @@
     document.getElementById('explore-current-units').innerHTML=units.map(u=>`<div class="current-unit"><div>${IconUI.champion(u.apiName)}<strong>${esc(u.name)}</strong><button class="unit-remove" data-unit-remove="${esc(u.apiName)}" aria-label="Remove ${esc(u.name)}">×</button></div><div class="unit-stars" role="group" aria-label="${esc(u.name)} star level">${[1,2,3].map(n=>`<button data-unit-stars="${n}" data-unit="${esc(u.apiName)}" data-focus="unit-${esc(u.apiName)}-${n}" aria-pressed="${u.stars===n}" aria-label="${esc(u.name)} ${n} star${n>1?'s':''}">${n}★</button>`).join('')}</div></div>`).join('');
     if(unitsDialog.open)drawUnitDialog();drawSearch();
   }
-  function draw(){
+  function draw(metaOnly=false){
     const comp=state.activeComp?.id||'';if(comp!==lastComp){exploring=false;lastComp=comp;}
-    panel.hidden=!!state.activeComp&&!exploring;mode.hidden=!state.activeComp;mode.textContent=exploring?'Back to plan':'Explore builds';mode.setAttribute('aria-pressed',String(exploring));
+    const automatic=state.activeComp?.automatic;
+    panel.hidden=!!state.activeComp&&!automatic&&!exploring;mode.hidden=!state.activeComp||automatic;mode.textContent=exploring?'Back to plan':'Explore builds';mode.setAttribute('aria-pressed',String(exploring));
+    unitsDialog.querySelector('h2').textContent=CompFinder.goalGuide(state)
+      ?`Shop flags · ${state.activeComp.title}`:'Your champions · live goal unavailable';
     planEditor.hidden=!panel.hidden;
     const editorParent=panel.hidden?planEditor:exploreInputs;
     if(boardEditor.parentElement!==editorParent){
       if(panel.hidden)planEditor.append(boardEditor);
       else exploreInputs.prepend(boardEditor);
     }
-    drawBoard();
+    if(!metaOnly)drawBoard();
     document.querySelector('.centercol').classList.toggle('exploring-plan',!!state.activeComp&&exploring);
-    alternatives.hidden=!state.activeComp;
+    alternatives.hidden=!state.activeComp||automatic;
     const current=Academy.currentGuide(state),guide=current||Academy.guide(state);
     const tierOnly=!CompFinder.fitInputs(state).length;
     const fit=current&&CompFinder.evaluate(state,current);
-    compFit.hidden=!state.activeComp;
+    compFit.hidden=!state.activeComp||automatic;
     const tier=fit?.unlocked?'X · Unlocked':guide?.tier==='X'&&fit?'X · Situational':guide?.tier;
     compFit.innerHTML=tier?academyTierBadges(guide,tier):'';
     if(fit?.selectable)compFit.dataset.fitScore=fit.fitScore;
@@ -164,16 +171,17 @@
       :tierOnly?'Record items or augments to compare builds.':'Record more items or augments to check again.';
     alternativeButton.hidden=!alternative;
     alternativeButton.dataset.chooseComp=alternative?.id||'';
-    alternativeButton.innerHTML=alternative?`<span class="inline-entity">${IconUI.comp(alternative)}<span>Pivot to ${esc(alternative.title)}</span></span>`:'';
+    const nextAlternative=alternative?`<span class="inline-entity">${IconUI.comp(alternative)}<span>Pivot to ${esc(alternative.title)}</span></span>`:'';
+    if(nextAlternative!==alternativeHTML){alternativeHTML=nextAlternative;alternativeButton.innerHTML=nextAlternative;}
     if(panel.hidden){picker.close();return;}
-    document.getElementById('explore-owned-items').innerHTML=state.queue.filter(q=>q.done).map(q=>{
+    if(!metaOnly)document.getElementById('explore-owned-items').innerHTML=state.queue.filter(q=>q.done).map(q=>{
       const name=esc(byId[q.item].name), item=Academy.itemInfo(q.item);
       const art=item?.type==='emblems'
         ? `<button class="owned-emblem" data-explore-emblem="${esc(item.apiName)}" aria-haspopup="dialog" aria-label="Explore ${name}">${icon(q.item)}</button>`
         : icon(q.item);
       return `<span class="explore-owned" title="${name}">${art}<button data-owned-remove="${esc(q.uid)}" aria-label="Remove owned ${name}">×</button></span>`;
     }).join('');
-    if(itemsDialog.open)drawItemsDialog();
+    if(itemsDialog.open&&!metaOnly)drawItemsDialog();
     const selected=state.firstAugment||'';
     const catalog=CompFinder.augments().map(a=>({...a,value:a.ids.includes(selected)?selected:a.apiName}));
     catalog.push(...AugmentAdvisor.references().map(a=>({...a,value:a.apiName})));
@@ -191,7 +199,7 @@
     listHeading.querySelector('strong').textContent=tierOnly?'TFT Academy tier list':'Closest routes from what you have';
     const groupLabels=['Academy routes for owned emblems','Other available builds','Builds with unmet requirements'];
     const visibleRows=expanded?rows:rows.slice(0,5);
-    panel.querySelector('#comp-suggestions').innerHTML=visibleRows.map((r,n)=>{
+    const nextSuggestions=visibleRows.map((r,n)=>{
       const newGroup=r.rankGroup!==visibleRows[n-1]?.rankGroup&&(n>0||r.rankGroup!==1);
       const heading=newGroup?`<h3 class="finder-group">${groupLabels[r.rankGroup]}</h3>`:'';
       const g=r.guide,tier=r.unlocked?'X · Unlocked':g.tier==='X'?'X · Situational':academyTier(g.tier).label;
@@ -205,12 +213,16 @@
       const fitDetails=tierOnly?'':`<div class="finder-fit">${fit||'<span class="muted">'+(stars?'Augment fit':'No strong match yet')+'</span>'}</div>${special?'<div class="special-destinations">'+special+'</div>':''}${needs?'<div class="finder-needs">'+needs+'</div>':''}`;
       return `${heading}<article class="comp-suggestion"${tierOnly?'':` data-fit-score="${r.fitScore}" data-effective-score="${r.effectiveScore}"`}><span class="finder-rank">${r.blocked?'':n+1}</span><div class="finder-comp"><div class="finder-titleline">${IconUI.comp(g)}<h3>${esc(g.title)}</h3>${academyTierBadges(g,tier)}${stars}</div>${fitDetails}${r.gateReason||r.unlockReason?`<p class="finder-note">${esc(r.gateReason||r.unlockReason)}</p>`:''}</div><button ${r.blocked?'disabled ':''}data-choose-comp="${esc(g.id)}" aria-label="Choose ${esc(g.title)}">Aim here</button></article>`;
     }).join('')||`<div class="finder-empty"><p role="status">${esc(notice)}</p><ul>${guidance.map(text=>`<li>${esc(text)}</li>`).join('')}</ul></div>`;
+    if(nextSuggestions!==suggestionsHTML){
+      suggestionsHTML=nextSuggestions;
+      panel.querySelector('#comp-suggestions').innerHTML=nextSuggestions;
+    }
     const more=panel.querySelector('#finder-more');more.hidden=rows.length<=5;more.textContent=expanded?'Show fewer':`All ${rows.length} comps`;
     const empty=document.querySelector('#queue .empty');if(empty)empty.hidden=true;
   }
   document.addEventListener('carousel-new-game',()=>{expanded=false;exploring=false;planEditor.open=false;search.value='';ownedSearch.value='';drawOwnedSearch();picker.close();unitsDialog.close();itemsDialog.close();draw();});
   document.addEventListener('carousel-comp-imported',()=>{exploring=false;draw();window.scrollTo(0,0);});
-  document.addEventListener('carousel-meta-updated',draw);
+  document.addEventListener('carousel-meta-updated',()=>draw(true));
   document.addEventListener('click',e=>{const b=e.target.closest('[data-pivot-item]:not([data-pivot-kind])');if(b)PivotDialog.open(b.dataset.pivotItem);});
   const previous=render;render=function(){const focus=document.activeElement?.dataset.focus;previous();draw();if(focus?.startsWith('unit-'))document.querySelector('[data-focus="'+CSS.escape(focus)+'"]')?.focus();for(const card of document.querySelectorAll('#queue .qcard')){const uid=card.querySelector('[data-action="remove"]')?.dataset.id,img=card.querySelector('.qtop > .icon');if(!uid||!img)continue;const b=document.createElement('button');b.className='queue-item-pivot';b.dataset.pivotItem=uid;b.setAttribute('aria-label','Pivot '+byId[state.queue.find(q=>q.uid===uid).item].name);b.setAttribute('aria-haspopup','dialog');img.before(b);b.append(img);}};
   render();

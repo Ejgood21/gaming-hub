@@ -4,6 +4,7 @@ const AugmentUI=(()=>{
   const modal=document.createElement('dialog');modal.id='augment-dialog';modal.setAttribute('aria-labelledby','augment-title');
   modal.innerHTML=`<div class="modal-heading"><h2 id="augment-title">Choose your augment</h2><button data-close="augment-dialog" aria-label="Close augment chooser">×</button></div>
     <div class="augment-stage" role="group" aria-label="Augment round"></div>
+    <div id="augment-goal" class="decision-note"></div>
     <div id="augment-verdict" role="status" aria-live="polite"></div>
     <div class="augment-search-wrap"><label id="augment-search-label" for="augment-offer-search">Offer 1</label><input id="augment-offer-search" class="search" type="search" autocomplete="off" placeholder="Type a name, Enter → next offer" aria-controls="augment-search-results"><div id="augment-search-results" hidden></div></div>
     <div id="augment-reference" hidden></div><div id="augment-offers"></div>`;
@@ -45,6 +46,8 @@ const AugmentUI=(()=>{
     drawSelected();if(!modal.open)return;
     const o=offers(),comparison=getResult(),logged=AugmentAdvisor.slots(state)[o.round];
     modal.querySelector('.augment-stage').innerHTML=AugmentAdvisor.stages.map((s,n)=>`<button data-augment-round="${n}" aria-pressed="${o.round===n}">${n+1}${['st','nd','rd'][n]} · ${s}${AugmentAdvisor.slots(state)[n]?' ✓':''}</button>`).join('');
+    document.getElementById('augment-goal').textContent=comparison.goal
+      ?`Goal: ${comparison.goal.title}`:'Live goal unavailable';
     const verdict=document.getElementById('augment-verdict');verdict.dataset.action=comparison.action;verdict.textContent=comparison.message;
     document.getElementById('augment-search-label').textContent=o.awaiting?.[activeSlot]
       ?`Offer ${activeSlot+1} · enter replacement after rerolling in game`
@@ -53,10 +56,10 @@ const AugmentUI=(()=>{
       const r=comparison.rows.find(r=>r.slot===slot),awaiting=o.awaiting?.[slot],active=slot===activeSlot?'active-slot':'';
       if(!r)return `<article class="augment-offer empty-offer ${active}" ${id?'data-verdict="avoid"':''}><button data-offer-edit="${slot}"><span>${slot+1}</span>${awaiting?'Awaiting replacement':id?'Do not take unavailable offer':'Add offer '+(slot+1)}</button></article>`;
       const a=r.augment,reroll=comparison.rerolls.find(row=>row.slot===slot);
-      const reasons=r.reasons.map(x=>x.text).filter(text=>text!==r.phrase&&text!==r.fitLead);
+      const reasons=r.reasons.map(x=>x.text).filter(text=>text!==r.phrase);
       if(reroll)reasons[0]=reroll.reason;
       const phrase=r.fitComps?.length
-        ? (r.fitLead?esc(r.fitLead)+' · ':'')+esc(r.fitPrefix)+' '+r.fitComps.map(comp=>IconUI.compLabel(comp)).join(' · ')
+        ? esc(r.fitPrefix)+' '+IconUI.compLabel(r.fitComps[0])
         : esc(r.phrase);
       const rounds=(r.rounds||[]).map(round=>`<button class="quiet" data-offer-move="${round}" data-augment-id="${esc(id)}">Enter at ${AugmentAdvisor.stages[round]}</button>`).join('');
       return `<article class="augment-offer ${active}" data-verdict="${r.verdict}">

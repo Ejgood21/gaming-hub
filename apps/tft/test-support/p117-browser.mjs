@@ -5,14 +5,19 @@ const sword = 'BFSword';
 const gloves = 'SparringGloves';
 const saved = page => page.evaluate(()=>JSON.parse(localStorage.getItem('carousel-tracker-v1')));
 const lootCopy = /\b(?:odds|bag|tie[-\s]break|prior (?:PvE )?drops?|use loot history to break ties)\b/i;
+export const componentPriorityGuide = {
+  id:'component-priority-test',title:'Component Priority Test',tier:'C',set:18,
+  mainChampion:{apiName:'DA_18_Ahri'},
+  finalComp:[{apiName:'DA_18_Ahri',items:['DA_InfinityEdge','DA_SpearOfShojin'],stars:2}]
+};
 
 export async function checkComponentPriorities(page) {
   const seed = complete => ({
-    activeComp:{title:'Component priority test'},
+    activeComp:{id:componentPriorityGuide.id,title:componentPriorityGuide.title,patch:'18.7',guide:componentPriorityGuide},
     queue:[
       {item:'ThiefsGloves',done:true,used:{[gloves]:2},usedSources:{[gloves]:['loot','loot']}},
-      {item:'InfinityEdge'},
-      {item:'SpearOfShojin'}
+      {item:'InfinityEdge',champion:'Ahri'},
+      {item:'SpearOfShojin',champion:'Ahri'}
     ],
     owned:{TearOfTheGoddess:1},
     pins:[],

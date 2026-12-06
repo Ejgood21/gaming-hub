@@ -4,7 +4,7 @@ const AnvilUI=(()=>{
   const types=[['components','Components'],['ornns','Artifacts'],['craftables','Completed'],['radiants','Radiant'],['emblems','Emblems']];
   let type='components',mode='browse',query='',rows=[],matches=[],searchIndex=0,offers={};
   const modal=document.createElement('dialog');modal.id='anvil-dialog';modal.setAttribute('aria-labelledby','anvil-dialog-title');
-  modal.innerHTML='<div class="modal-heading"><h2 id="anvil-dialog-title">Anvil choices</h2><button data-close="anvil-dialog" aria-label="Close anvil choices">×</button></div><div id="anvil-tabs" class="decision-tabs" role="group" aria-label="Anvil item category"></div><div class="anvil-mode" role="group" aria-label="Browse or compare anvil offers"><button data-anvil-mode="browse">Full priority list</button><button data-anvil-mode="compare">My offers</button></div><p id="anvil-instructions" class="decision-note"></p><div id="anvil-component-keys" class="anvil-component-keys" hidden></div><div class="anvil-search-wrap"><label for="anvil-search" class="visuallyhidden">Find an offered item</label><input id="anvil-search" class="search" type="search" autocomplete="off" placeholder="Find an offered item…"><div id="anvil-search-matches" hidden></div></div><div id="anvil-offer-chips" class="anvil-offer-chips"></div><div id="anvil-verdict" role="status" aria-live="polite"></div><div id="anvil-results" class="decision-list"></div>';
+  modal.innerHTML='<div class="modal-heading"><h2 id="anvil-dialog-title">Anvil choices</h2><button data-close="anvil-dialog" aria-label="Close anvil choices">×</button></div><p id="anvil-goal" class="decision-note"></p><div id="anvil-tabs" class="decision-tabs" role="group" aria-label="Anvil item category"></div><div class="anvil-mode" role="group" aria-label="Browse or compare anvil offers"><button data-anvil-mode="browse">Full priority list</button><button data-anvil-mode="compare">My offers</button></div><p id="anvil-instructions" class="decision-note"></p><div id="anvil-component-keys" class="anvil-component-keys" hidden></div><div class="anvil-search-wrap"><label for="anvil-search" class="visuallyhidden">Find an offered item</label><input id="anvil-search" class="search" type="search" autocomplete="off" placeholder="Find an offered item…"><div id="anvil-search-matches" hidden></div></div><div id="anvil-offer-chips" class="anvil-offer-chips"></div><div id="anvil-verdict" role="status" aria-live="polite"></div><div id="anvil-results" class="decision-list"></div>';
   document.body.append(modal);
   const input=document.getElementById('anvil-search'),searchList=document.getElementById('anvil-search-matches');
   const picked=()=>offers[type]||[];
@@ -23,22 +23,24 @@ const AnvilUI=(()=>{
     searchList.innerHTML=matches.map((r,n)=>`<button class="${n===searchIndex?'search-active':''}" data-anvil-offer-add="${esc(r.item.id)}">${icon(r.item.id)}<span>${esc(r.item.name)}</span><small>Add offer ↵</small></button>`).join('')||'<p>No new match in this category.</p>';
   }
   function draw(recalculate=false){
-    if(recalculate)rows=DecisionPlanner.anvil(state,type);
+    const guide=CompFinder.goalGuide(state);
+    if(recalculate)rows=DecisionPlanner.anvil(CompFinder.goalPlan(state),type);
+    document.getElementById('anvil-goal').textContent=guide?`Goal: ${guide.title}`:'Live goal unavailable for anvil advice.';
     // A refresh can remove items from a set; never record a stale offer.
     offers[type]=picked().filter(id=>rows.some(r=>r.item.id===id));
     document.getElementById('anvil-tabs').innerHTML=types.map(([id,name])=>`<button data-anvil-type="${id}" aria-pressed="${type===id}">${name}</button>`).join('');
     for(const b of modal.querySelectorAll('[data-anvil-mode]'))b.setAttribute('aria-pressed',String(mode===b.dataset.anvilMode));
-    document.getElementById('anvil-instructions').textContent=mode==='compare'?'Enter the options shown in game. Record the one you take.':'Pick the highest-ranked item you see in game, or enter offers to compare.';
+    document.getElementById('anvil-instructions').textContent=!guide?'Record the option you take.':mode==='compare'?'Enter the options shown in game. Record the one you take.':'Pick the highest-ranked item you see in game, or enter offers to compare.';
     const keys=document.getElementById('anvil-component-keys');keys.hidden=type!=='components';
     keys.innerHTML=type==='components'?'<div>'+componentOrder.slice(0,8).map(id=>`<button data-component-offer="${id}" aria-pressed="${picked().includes(id)}" aria-label="${esc(byId[id].name)} ${picked().includes(id)?'offered, click to remove':'add offer'}">${icon(id)}<span>${esc(shortNames[id])}</span></button>`).join('')+'</div>':'';
     document.getElementById('anvil-offer-chips').innerHTML=mode==='compare'?picked().map(id=>`<button data-anvil-offer-remove="${esc(id)}" title="Remove ${esc(byId[id].name)} from offers" aria-label="Remove offered ${esc(byId[id].name)}">${icon(id)}<span>${esc(byId[id].name)}</span><b>×</b></button>`).join('')+(picked().length?'<button id="anvil-clear-offers" class="quiet">Clear offers</button>':''):'';
     const q=Academy.normalizeName(query),visible=mode==='compare'?rows.filter(r=>picked().includes(r.item.id)):rows.filter(r=>matchesQuery(r,q));
     const ranked=[...visible]; // model order (including pins) is authoritative
     const best=ranked[0],second=ranked[1];
-    const supported=best&&(best.component?best.score>0||state.pins.includes(best.item.id):best.score>0);
+    const supported=guide&&best&&(best.component?best.score>0||state.pins.includes(best.item.id):best.score>0);
     const tied=second&&(best.component?OfflineTracker.compareComponentPriority(state,best,second)===0:best.score===second.score);
     let verdict='';
-    if(mode==='compare')verdict=!ranked.length?'Add your offers to compare.':ranked.length===1?'1 offer entered — add the others to compare.':!supported?'None of these offers fits your plan.':tied?'The top options fit about the same.':'';
+    if(guide&&mode==='compare')verdict=!ranked.length?'Add your offers to compare.':ranked.length===1?'1 offer entered — add the others to compare.':!supported?`None of these offers fits ${guide.title}.`:tied?'The top options fit about the same.':'';
     document.getElementById('anvil-verdict').textContent=verdict;
     document.getElementById('anvil-verdict').hidden=!verdict;
     document.getElementById('anvil-results').innerHTML=ranked.map((r,n)=>{

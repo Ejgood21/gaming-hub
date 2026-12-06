@@ -38,13 +38,14 @@ const AcademyUI=(() => {
   const priority=document.createElement('div');priority.id='academy-priority';priority.className='academy-priority';priority.hidden=true;
   document.querySelector('.queuehead').before(priority);
   function drawPriority(){
-    const current=Academy.currentGuide(state),list=current?Academy.priorities(current):[];priority.hidden=!list.length;
+    const current=CompFinder.goalGuide(state),list=current?Academy.priorities(current):[];priority.hidden=!list.length;
     priority.innerHTML=list.length?'<span>Academy priority</span>'+list.map((p,n)=>`${n?'<span aria-hidden="true">›</span>':''}<span class="academy-priority-item" title="${esc(byId[p.id]?.name||p.id)}" aria-label="${n+1}. ${esc(byId[p.id]?.name||p.id)}">${icon(p.id)}${p.component?`<small>${esc(shortNames[p.id]||byId[p.id]?.name||p.id)}</small>`:''}</span>`).join(''):'';
   }
   const oldRender=render;render=function(){
     oldRender();
-    const guide=Academy.currentGuide(state)||Academy.guide(state);
-    document.getElementById('app-title').innerHTML=(guide?IconUI.comp(guide):'')+esc(state.activeComp?.title||'Carousel');
+    const guide=state.activeComp?.automatic?null:Academy.currentGuide(state)||Academy.guide(state);
+    const title=state.activeComp?.automatic?'Carousel':state.activeComp?.title||'Carousel';
+    document.getElementById('app-title').innerHTML=(guide?IconUI.comp(guide):'')+esc(title);
     status();drawPriority();
   };
   function plannedSet(){

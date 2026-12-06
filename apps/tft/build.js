@@ -27,7 +27,7 @@ const definitions = modules.map(name => {
 const screens = [
   'augment-icon', 'icons', 'tracker', 'item-picker', 'item-controls', 'academy',
   'inventory', 'meta-live', 'meta-reference', 'board', 'dialogs', 'comp-finder',
-  'decision', 'augment', 'anvil', 'opener-guidance', 'emblem-explorer', 'queue-sort'
+  'decision', 'augment', 'anvil', 'opener-guidance', 'emblem-explorer', 'queue-sort', 'holder-advisor'
 ].map(name => read(`src/ui/${name}.js`)).join('\n');
 
 const script = `
@@ -54,10 +54,10 @@ ${definitions}
   const {
     DATA, byId, componentOrder, academyTier, Academy, Tracker, OfflineTracker, LootTracker,
     QueueOrder, PivotPlanner, QuickImport, MetaBuilds, CompFinder, DecisionPlanner,
-    PlanAdvisor, AugmentAdvisor, EmblemExplorer, OpenerGuidance
+    PlanAdvisor, AugmentAdvisor, EmblemExplorer, OpenerGuidance, HolderAdvisor
   } = model;
   try {
-    const cached = readAcademyCache(localStorage.getItem(Academy.cacheKey), ACADEMY_BUNDLED.set);
+    const cached = readAcademyCache(localStorage.getItem(Academy.cacheKey));
     if (cached) Academy.useSnapshot(Academy.cleanSnapshot(cached));
   } catch {
     // The bundled snapshot remains available offline.

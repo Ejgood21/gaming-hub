@@ -453,3 +453,17 @@
   .craft-chip{flex-basis:90px}
   .craft-chip .craft-item-name{width:100%}
 }
+
+.goal-title{margin:0 0 9px;color:#e4d5a8;font-weight:650;overflow-wrap:anywhere}
+#holder-advice:not([hidden]){display:grid;gap:8px;margin-bottom:10px}
+.holder-advice-card{padding:12px;display:grid;gap:8px;min-width:0}
+.holder-advice-title{display:flex;align-items:center;gap:9px}
+.holder-advice-title h3{margin:0;font-size:15px;line-height:1.25}
+.holder-advice-title span,.holder-advice-stats,.holder-advice-reason,.holder-advice-message{font-size:12px;color:#bdcad9;margin:0}
+.holder-advice-build{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.holder-advice-build>span{display:flex;align-items:center;gap:6px;font-size:11px;line-height:1.2;overflow-wrap:anywhere}
+.holder-advice-build .icon{width:28px;height:28px;flex:none}
+.holder-advice-card>button{justify-self:start;min-height:44px}
+.manual-queue-heading{margin:12px 0 6px;color:#a5b4c2;font-size:12px}
+.unit-pick small.goal-shop-flag{display:block;color:#e4d5a8}
+@media(max-width:550px){.holder-advice-build>span{flex-direction:column;align-items:flex-start}}

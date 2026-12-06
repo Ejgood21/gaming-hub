@@ -26,9 +26,10 @@
   };
   MetaBuilds.request= name=>{const unit=MetaBuilds.champion(name);if(unit)request(unit);};
   function draw(){
+    const queue=new Map(CompFinder.goalPlan(state).queue.filter(q=>!q.done).map(q=>[q.uid,q]));
     for(const card of document.querySelectorAll('#queue .qcard')){
       card.querySelector('.inline-pivot')?.remove();
-      const uid=card.querySelector('[data-action="remove"]')?.dataset.id,q=state.queue.find(q=>q.uid===uid&&!q.done);if(!q)continue;
+      const uid=card.querySelector('[data-action="remove"]')?.dataset.id,q=queue.get(uid);if(!q)continue;
       const data=MetaBuilds.dataFor(q);
       const choice=MetaBuilds.suggest(state,uid,data);if(!choice)continue;
       const el=document.createElement('div');el.className='inline-pivot';
@@ -109,7 +110,7 @@
   document.addEventListener('carousel-new-game',()=>{attempted.clear();for(const task of waiting.splice(0))pending.delete(task.requestKey);});
   document.getElementById('queue').addEventListener('click',e=>{
     const b=e.target.closest('[data-ready-pivot]');if(!b)return;
-    const q=state.queue.find(q=>q.uid===b.dataset.queueUid&&!q.done);if(!q)return;
+    const q=CompFinder.goalPlan(state).queue.find(q=>q.uid===b.dataset.queueUid&&!q.done);if(!q)return;
     const choice=MetaBuilds.suggest(state,q.uid,MetaBuilds.dataFor(q));
     if(!choice||choice.item.id!==b.dataset.readyPivot||!OfflineTracker.canCraft(state.owned,choice.item)){draw();return;}
     const name=byId[q.item].name;
