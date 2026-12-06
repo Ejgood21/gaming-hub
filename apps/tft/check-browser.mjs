@@ -11,6 +11,7 @@ import {checkMenuCleanup, checkNewGame, pasteTeamCode} from './test-support/p126
 import {checkListedCompIcons, checkSelectedCompIcon, checkPivotCompIcon} from './test-support/p127-browser.mjs';
 import {checkLiveHolderAdvice} from './test-support/p129-browser.mjs';
 import {checkBoardTransformVeto} from './test-support/p130-browser.mjs';
+import {checkAnchorLockAndInventory, anchorInventoryState} from './test-support/p131-browser.mjs';
 
 const require = createRequire(import.meta.url);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -238,7 +239,7 @@ async function replayFixtures() {
   const owned = name => page.locator(`#bench output[aria-label="${name} owned"]`);
   const add = name => page.getByRole('button',{name:'Add one '+name,exact:true}).click();
   const toggle = page.locator('#component-toggle');
-  const stock = (name,count) => toggle.locator(`[aria-label="${name}: ${count} in hand"]`);
+  const stock = (name,count) => page.locator(`#owned-items-strip [aria-label="${name}: ${count}"]`);
   const bench = page.locator('#bench');
   const rod = 'Needlessly Large Rod', vest = 'Chain Vest';
   const inViewport = locator => locator.evaluate(el=>{
@@ -716,6 +717,32 @@ async function checkNextItemBadge(page, plan) {
   assert.equal(await badge.locator('strong').innerText(),`Next: ${name}`);
 }
 
+const lifeguard = {
+  apiName:'DA_Renekton19_HeroAugment', name:'Lifeguard on Duty', stages:['2-1'], tier:2,
+  description:'Gain a Renekton. Your strongest Renekton becomes an Attack Fighter.'
+};
+
+async function replayAnchorInventory() {
+  const active = {...academy.guides.find(g=>g.title==='Ahri Morgana'), mainAugment:lifeguard};
+  const rival = {...academy.guides.find(g=>g.title==='Caitlyn Hunters'), tier:'S'};
+  const assets = {...academy, augments:[...academy.augments,lifeguard]};
+  const completed = [
+    ['GuinsoosRageblade','Caitlyn'],['RunaansHurricane','Caitlyn'],['HextechGunblade','Caitlyn'],
+    ['InfinityEdge','Sivir'],['LastWhisper','Sivir'],['RapidFireCannon','Sivir']
+  ];
+  for (const width of [390,1440]) {
+    const page = await newPage(width);
+    await routeFixture(page,liveFixture({guides:[active,rival], assets, allowOtherUnits:true}));
+    await page.addInitScript(plan=>localStorage.setItem('carousel-tracker-v1',JSON.stringify(plan)),
+      anchorInventoryState(active,completed,'Ahri',lifeguard,academy.patch));
+    await page.goto(origin);
+    await checkAnchorLockAndInventory(page,active,rival,lifeguard,'Ahri',['Caitlyn','Sivir','Rakan','Tristana','Sejuani']);
+    await page.close();
+    assert.deepEqual(errors,[]);
+    console.log(`${width} × 844 · Hero augment lock and current inventory fixture passed · zero console errors`);
+  }
+}
+
 async function replayLive() {
   for (const width of [390,1440]) {
     const page = await newPage(width,process.env.TFT_BROWSER_IGNORE_HTTPS_ERRORS==='1');
@@ -824,6 +851,21 @@ async function replayLive() {
     assert.ok(champion,'Missing a playable champion for the New game check');
     await checkNewGame(page,patch,champion);
     if (set===19 && guides.some(guide=>guide.title==='AD Juggs (Vayne)')) await checkLiveHolderAdvice(page,width);
+
+    const heroGuide = guides.find(g=>g.mainAugment?.apiName===lifeguard.apiName);
+    const vayne = guides.find(g=>g.title==='Vayne Graves');
+    if (heroGuide && vayne) {
+      const completed = [
+        ['GuinsoosRageblade','Vayne'],['RunaansHurricane','Vayne'],['LastWhisper','Vayne'],
+        ['FrozenHeart','Zac'],['RedBuff','Zac'],
+        ['SteraksGage','Graves'],['UnstableConcoction','Graves'],['PowerGauntlet','Graves']
+      ];
+      await page.evaluate(plan=>localStorage.setItem('carousel-tracker-v1',JSON.stringify(plan)),
+        anchorInventoryState(heroGuide,completed,'Zac',lifeguard,patch));
+      await page.reload();
+      await checkAnchorLockAndInventory(page,heroGuide,vayne,lifeguard,'Zac',['Vayne','Graves','Yorick','Gnar','Pyke']);
+      console.log(`${width} × 844 · Live Renekton lock over Vayne Graves and current inventory passed`);
+    }
     await page.close();
     assert.deepEqual(errors,[]);
     console.log(`${width} × 844 · Live Set ${set} Patch ${patch} · ${guides.length} Academy comps matched · ${guide.title} imported with Ctrl+V · next item, queue complete, menu cleanup, and New game passed · zero console errors`);
@@ -832,6 +874,7 @@ async function replayLive() {
 
 try {
   await replayCompIcons();
+  await replayAnchorInventory();
   if (process.argv.includes('--live')) await replayLive();
   else {
     await replayInlinePivotLink();

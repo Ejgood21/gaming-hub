@@ -46,22 +46,26 @@
 .benchitem:not(.has) .counter output{color:#798992}.benchitem.has .bench-key{color:#d3ebda;border-color:#659c77;background:#213c2b}
 @media(min-width:900px) and (min-height:650px){.rightcol{top:185px}}
 
-/* Completed inventory stays visible above the queue, one compact tile per copy. */
-.completed-strip{display:flex;gap:12px;align-items:flex-start;margin:0 0 12px;padding:9px 10px;background:#14221d;border:1px solid #344c3e;border-radius:8px}
-.completed-strip[hidden]{display:none}.completed-strip h2{font-size:12px;font-weight:600;line-height:1.4;color:#b2c7ba;padding-top:6px;white-space:nowrap;letter-spacing:0}
-.completed-strip h2 span{display:block;color:#8ba794;font-size:11px;font-weight:400;text-align:left}
-.completed-strip #completed{display:flex;flex-wrap:wrap;align-items:flex-start;gap:7px;min-width:0}
-.completed-strip .completeitem{display:flex;flex-direction:column;align-items:center;gap:5px;flex:0 0 64px;width:64px;margin:0;padding:5px 3px;background:#20362a;border:1px solid #3b5745;border-radius:6px}
-.completed-strip .completeitem .icon{width:34px;height:34px;opacity:1}
-.completed-strip .completeitem button{font-size:11px;line-height:1.2;padding:5px 4px;min-height:26px;width:100%;color:#c2dfca;border-color:#4a6753;border-radius:4px}
-@media(max-width:540px){.completed-strip{gap:8px;padding:8px}.completed-strip h2{font-size:11px}.completed-strip #completed{gap:5px}.completed-strip .completeitem{flex-basis:59px;width:59px}}
+/* Current inventory above the component controls. */
+#owned-items-strip{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+  margin:0 8px 8px;padding:6px 8px;background:#151b21;border:1px solid #2a333d;border-radius:8px
+}
+#owned-items-strip[hidden]{display:none}
+#owned-items-strip>[role=group]{display:flex;align-content:flex-start;flex-wrap:wrap;gap:6px}
+#owned-items-strip>[role=group]+[role=group]{border-inline-start:1px solid #34404c;padding-inline-start:8px}
+.owned-item-count{position:relative;display:inline-flex}
+.owned-item-count>.icon{width:28px;height:28px}
+.owned-item-count>b{
+  position:absolute;bottom:0;right:0;min-width:14px;padding:0 2px;
+  border-radius:3px;background:#1c2d26;color:#e5ffe8;text-align:center;font-size:11px;line-height:14px
+}
+.completed-drawer #completed{display:flex;flex-wrap:wrap;gap:7px;padding-bottom:7px}
+.completed-drawer .completeitem{flex-wrap:wrap;gap:5px;padding:5px;margin:0}
+.completed-drawer .completeitem .icon{width:30px;height:30px;opacity:1}
+.completed-drawer .completeitem button{font-size:11px;padding:3px 5px}
 
 /* Green is inventory/ready-to-craft; references and past actions stay neutral. */
-.completed-strip{background:#151b21;border-color:#2a333d;padding:7px 9px;box-shadow:none}
-.completed-strip h2,.completed-strip h2 span{color:#93a0ad}
-.completed-strip .completeitem{background:transparent;border-color:transparent;padding:3px;gap:3px;flex-basis:58px;width:58px}
-.completed-strip .completeitem .icon{width:30px;height:30px}
-.completed-strip .completeitem button{color:#a8b4c1;border-color:#34404c;background:#1a222b}
 .bench-source{font-size:11px;color:#a6b4c2;display:flex;gap:7px;align-items:center;margin-left:auto}
 .bench-source select{padding:3px 7px;font-size:12px;min-height:29px;background:#1c2530;color:#d0dae5;border:1px solid #3b4856;border-radius:5px}
 .champion-builds{margin:0 11px 8px;padding:4px 7px;min-height:28px;align-self:start;font-size:12px;color:#b4c6e0;background:#1d2938;border:1px solid #3a4d66;border-radius:5px;text-align:left}
@@ -87,7 +91,7 @@
 #board-extras{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11px;color:#b4bfd0;margin-top:8px}#board-extras:empty{display:none}#board-extras button{display:flex;align-items:center;gap:5px;padding:3px 6px;font-size:10px;background:#243247;color:#c9d8eb;border-color:#4c607a}#board-extras .icon{width:23px;height:23px}
 .advisor-heading{align-items:baseline;flex-wrap:wrap;gap:3px}.advisor-heading>span{font-size:10px;color:#9bafd0}.advisor-empty{font-size:12px;color:#8fa4bd;line-height:1.5;margin:9px 0 0}.adapt-card{border-top:1px solid #354659;margin-top:10px;padding-top:10px}.adapt-card>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:7px}.adapt-card strong{font-size:13px}.adapt-card>div>span{font-size:10px;color:#9db3d1}.adapt-card p{font-size:11px;color:#b7c6d9;margin:6px 0}.adapt-items{display:flex;flex-direction:column;gap:5px}.adapt-items>span{display:flex;align-items:center;gap:7px}.adapt-items .icon{width:26px;height:26px}.adapt-items>span>span{font-size:12px}.adapt-card>button{font-size:12px;padding:6px 10px;background:#2b4161;color:#d6e6ff;border-color:#5676a0;margin-top:8px;width:100%}.adapt-card>small{font-size:10px;color:#8ba1bc;margin-top:6px;display:block}
 .tips-panel>summary{cursor:pointer;font-size:15px;font-weight:700;color:#dbe5ef}#tip-tabs{display:flex;gap:5px;flex-wrap:wrap}#tip-tabs button{font-size:11px;padding:4px 8px;min-height:28px;border-color:#3c4c60;background:#1d2a3a;color:#a8bcd5}#tip-tabs button[aria-pressed=true]{background:#344861;border-color:#7291b7;color:#e4edfa}#stage-tip{font-size:12px;line-height:1.6;color:#b8c8dc;margin:10px 0 0;white-space:pre-line}
-.completed-strip .completeitem button.completed-holder{width:auto;min-height:0;padding:0;background:none;border:0}.completed-holder .icon{display:block}.receive-holder,#assign-holder label{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:12px}.receive-holder select,#holder-select{min-width:0;flex:1;background:#1c2836;color:#c7d7ea;border:1px solid #485b75;padding:7px;border-radius:5px}.meta-status{font-size:11px}.bench{position:static}.rightcol{top:12px}
+.completed-drawer .completeitem button.completed-holder{width:auto;min-height:0;padding:0;background:none;border:0}.completed-holder .icon{display:block}.receive-holder,#assign-holder label{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:12px}.receive-holder select,#holder-select{min-width:0;flex:1;background:#1c2836;color:#c7d7ea;border:1px solid #485b75;padding:7px;border-radius:5px}.meta-status{font-size:11px}.bench{position:static}.rightcol{top:12px}
 @media(min-width:1450px) and (min-height:800px){.plan-overview{position:sticky;top:12px}.hex-row,.board-cell{min-height:96px}}
 @media(max-width:1240px){.centercol{grid-template-columns:minmax(0,1fr)}.plan-overview{grid-row:1;display:grid;grid-template-columns:minmax(330px,1fr) minmax(240px,.8fr);align-items:start}.board-panel{grid-row:1/3}.tips-panel{grid-column:2}.advisor-panel{grid-column:2;grid-row:1}.plan-queue{grid-row:2}.workspace{grid-template-columns:minmax(0,1fr) 240px}.hex-row,.board-cell{min-height:80px}.champion-portrait{width:34px;height:34px}.board-stars{top:1px}.board-item{width:16px;height:16px;min-height:16px}.board-item .icon{width:14px;height:14px}}
 @media(max-width:1030px){.plan-overview{display:flex}.workspace{grid-template-columns:minmax(0,1fr) 230px}.plan-overview .board-panel{max-width:none}.hex-row,.board-cell{min-height:86px}.champion-portrait{width:38px;height:38px}.board-item{width:18px;height:18px;min-height:18px}.board-item .icon{width:16px;height:16px}}
@@ -378,8 +382,10 @@
   .component-rail{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
 }
 @media(max-width:1119px){
-  .wrap{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
-  .wrap:has(#component-toggle[aria-expanded=true]){padding-bottom:calc(64px + 50dvh + env(safe-area-inset-bottom))}
+  body{--owned-strip-max-height:76px}
+  body:has(#owned-items-strip:not([hidden])){--owned-strip-height:var(--owned-strip-max-height)}
+  .wrap{--bench-height:0px;padding-bottom:calc(64px + var(--bench-height) + var(--owned-strip-height, 0px) + env(safe-area-inset-bottom))}
+  .wrap:has(#component-toggle[aria-expanded=true]){--bench-height:50dvh}
   .component-rail{
     position:fixed;z-index:8;inset-inline:12px;bottom:calc(8px + env(safe-area-inset-bottom));
     max-width:440px;margin-inline:auto;display:flex;flex-direction:column-reverse;
@@ -390,19 +396,12 @@
     display:flex;align-items:center;gap:8px;width:100%;min-height:42px;
     padding:6px 12px;border:0;border-radius:0;background:#1a3025;text-align:left;font-size:13px
   }
-  #component-stock{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}
-  .component-stock-item{position:relative;display:inline-flex}
-  .component-stock-item .icon{width:24px;height:24px;border-color:#6a9077}
-  .component-stock-item b{
-    position:absolute;right:-1px;bottom:-1px;min-width:12px;padding:0 2px;border-radius:3px;
-    color:#e5ffe8;background:#244936;font-size:10px;line-height:13px;text-align:center
-  }
-  .component-stock-empty{color:#b9d0bf;font-size:12px}
+  #owned-items-strip{margin:0;border:0;border-radius:0;max-height:var(--owned-strip-max-height);overflow:auto}
   .component-chevron{margin-left:auto}
   #component-toggle[aria-expanded=true] .component-chevron{transform:rotate(180deg)}
-  #component-toggle[aria-expanded=false]+#bench{display:none}
+  #component-toggle[aria-expanded=false]~#bench{display:none}
   .component-rail .benchgrid{grid-template-columns:repeat(3,minmax(0,1fr));max-height:50dvh;overflow:auto;padding:8px}
-  #toast{bottom:calc(62px + env(safe-area-inset-bottom));pointer-events:none}
+  #toast{bottom:calc(62px + var(--owned-strip-height, 0px) + env(safe-area-inset-bottom));pointer-events:none}
 }
 
 @media(max-width:680px){
@@ -576,8 +575,13 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
       const mainChampion={apiName,...(role?{role:text(role)}:{})};
       // Academy shows the featured augment on its portrait even when it is disabled for planning.
       const augmentIconId=text(g.augmentIconId||g.mainAugment?.apiName);
+      const featured=g.mainAugment;
+      const mainAugment=featured?.apiName&&!featured.disabled?{
+        apiName:text(featured.apiName),
+        name:text(featured.name||this.snapshot.augments?.find(a=>a.apiName===featured.apiName)?.name)
+      }:null;
       const sticker=Number.isInteger(g.sticker)?g.sticker:0;
-      return {gatedBy,id:text(g.id),title:text(g.title),compSlug:text(g.compSlug),tier:text(g.tier),set:Number(g.set),updated:text(g.updated),mainChampion,mainItem:g.mainItem?.apiName?{apiName:text(g.mainItem.apiName)}:null,mainAugment:g.mainAugment?.apiName&&!g.mainAugment.disabled?{apiName:text(g.mainAugment.apiName)}:null,augmentIconId,sticker,style:text(g.style),difficulty:text(g.difficulty),altBuilds:(g.altBuilds||[]).slice(0,40).map(unit),carousel:(g.carousel||[]).slice(0,30).map(p=>({apiName:text(p.apiName)})),earlyComp:(g.earlyComp||[]).slice(0,28).map(unit),finalComp:g.finalComp.slice(0,28).map(unit),augments:(g.augments||[]).filter(a=>a&&!a.disabled&&typeof a.apiName==='string').slice(0,60).map(a=>({apiName:text(a.apiName)})),augmentsTip:text(g.augmentsTip),tips:(g.tips||[]).slice(0,12).map(t=>({stage:text(t.stage),tip:text(t.tip)}))};
+      return {gatedBy,id:text(g.id),title:text(g.title),compSlug:text(g.compSlug),tier:text(g.tier),set:Number(g.set),updated:text(g.updated),mainChampion,mainItem:g.mainItem?.apiName?{apiName:text(g.mainItem.apiName)}:null,mainAugment,augmentIconId,sticker,style:text(g.style),difficulty:text(g.difficulty),altBuilds:(g.altBuilds||[]).slice(0,40).map(unit),carousel:(g.carousel||[]).slice(0,30).map(p=>({apiName:text(p.apiName)})),earlyComp:(g.earlyComp||[]).slice(0,28).map(unit),finalComp:g.finalComp.slice(0,28).map(unit),augments:(g.augments||[]).filter(a=>a&&!a.disabled&&typeof a.apiName==='string').slice(0,60).map(a=>({apiName:text(a.apiName)})),augmentsTip:text(g.augmentsTip),tips:(g.tips||[]).slice(0,12).map(t=>({stage:text(t.stage),tip:text(t.tip)}))};
     },
     gate(guide,items=this.snapshot.items){
       const gate=guide.gatedBy;
@@ -1169,6 +1173,13 @@ module.exports = function createCompFinder(model) {
     primaryEmblemCap,
     flexEmblemCap,
     heldAugments(plan){return [...new Set([plan.firstAugment||plan.chosenAugments?.[0],...(plan.chosenAugments||[]).slice(1,3)].filter(Boolean))];},
+    anchorLock(plan){
+      const featured = Academy.guide(plan)?.mainAugment;
+      // Academy uses the HeroAugment token for champion-specific augments.
+      if (!featured || featured.disabled || !/(?:^|_)HeroAugment(?:_|$)/i.test(featured.apiName)) return;
+      if (!this.heldAugments(plan).includes(featured.apiName)) return;
+      return this.augment(featured.apiName)?.name || featured.name || 'your hero augment';
+    },
     augmentOptions(round, {uniqueNames = false} = {}){
       const order = a => a.stages?.includes(round) ? 0 : a.stages?.length ? 1 : 2;
       const displayText = text => text.replace(/\s+/g,' ').trim();
@@ -1425,7 +1436,7 @@ module.exports = function createCompFinder(model) {
     },
     alternative(plan){
       const activeId=plan.activeComp?.id||plan.activeComp?.guide?.id;
-      if(!activeId||!this.fitInputs(plan).length)return;
+      if(!activeId||this.anchorLock(plan)||!this.fitInputs(plan).length)return;
       const rows=this.ranked(plan);
       const best=rows[0];
       if(!best||best.guide.id===activeId||best.blocked||(!best.unlocked&&best.fitScore<=0))return;
@@ -2897,13 +2908,23 @@ module.exports = function academyTier(tier) {
 "./tracker": (module, require) => {
 'use strict';
 
-module.exports = function createTracker({LootTracker}) {
+module.exports = function createTracker({LootTracker, componentOrder}) {
   const recipeCounts=item=>item.recipe.reduce((counts,id)=>(counts[id]=(counts[id]||0)+1,counts),{});
   const canCraft=(owned,item)=>item.recipe.length===2&&
     Object.entries(recipeCounts(item)).every(([id,count])=>(owned[id]||0)>=count);
   return {
     recipeCounts,
     canCraft,
+    visibleInventory(state) {
+      // Crafting has already consumed its ingredients from the loose pool.
+      const loose = componentOrder.filter(id => state.owned[id] > 0)
+        .map(id => [id, state.owned[id]]);
+      const equipped = new Map();
+      for (const {item, done, champion} of state.queue) {
+        if (done && champion) equipped.set(item, (equipped.get(item) || 0) + 1);
+      }
+      return {loose, equipped: [...equipped]};
+    },
     allocate(state, items) {
       const remaining = {...state.owned};
       const needs = {};
@@ -3086,7 +3107,7 @@ const btn=(action,id,label,text,cls='',disabled=false)=>`<button data-action="${
 const componentRail=`<aside class="component-rail panel" aria-label="Component bench">
   <div class="component-heading"><h2>Components</h2></div>
   <button id="component-toggle" type="button" aria-expanded="false" aria-controls="bench">
-    <strong>Components</strong><span id="component-stock"></span><span class="component-chevron" aria-hidden="true">⌃</span>
+    <strong>Components</strong><span class="component-chevron" aria-hidden="true">⌃</span>
   </button>
   <div id="bench" class="benchgrid"></div>
 </aside>`;
@@ -3130,11 +3151,6 @@ function render(){
  document.getElementById('shopping').innerHTML=needs.map(({id,count,items})=>`<div class="need ${state.pins.includes(id)?'pinned':''}"><div class="needtop">${icon(id)}<div class="needname">${esc(byId[id].name)}<small title="${esc(items.join(', '))}">For ${esc(items[0])}${items.length>1?` +${items.length-1}`:''}</small></div><span class="needed" aria-label="${count} needed">×${count}</span></div><div class="needactions"><button class="pin ${state.pins.includes(id)?'active':''}" data-action="pin" data-id="${id}" data-focus="pin-${id}" aria-label="Prioritize ${esc(byId[id].name)}" aria-pressed="${state.pins.includes(id)}">${state.pins.includes(id)?'★':'☆'}</button>${btn('gain',id,`Got one ${byId[id].name} from carousel`,'+ Got one','got')}</div></div>`).join('')||`<div class="shopempty" style="grid-column:1/-1"><b>${a.rows.some(q=>byId[q.item].special)?'No components left to chase.':a.rows.length?'You have the ingredients.':done.length?'All planned items made.':'Your shopping list starts here.'}</b>${a.rows.length?'Check off your items as you make them.':'Add a build to see which components to collect.'}</div>`;
  document.getElementById('bench').innerHTML=components.map(c=>`<div class="benchitem ${(state.owned[c.id]||0)?'has':''}">${icon(c.id)}<strong>${esc(c.name)}</strong><div class="counter">${btn('lose',c.id,`Remove one ${c.name}`,'−','',!(state.owned[c.id]>0))}<output aria-label="${esc(c.name)} owned">${state.owned[c.id]||0}</output>${btn('gain',c.id,`Add one ${c.name}`,'+','',(state.owned[c.id]||0)>=99)}</div></div>`).join('');
  document.getElementById('undo').disabled=!history.length;
- const stock=components.filter(c=>state.owned[c.id]>0);
- document.getElementById('component-stock').innerHTML=stock.map(c=>{
-   const count=state.owned[c.id],label=esc(`${c.name}: ${count} in hand`);
-   return `<span class="component-stock-item" role="img" aria-label="${label}" title="${label}">${icon(c.id)}<b aria-hidden="true">${count}</b></span>`;
- }).join('')||'<span class="component-stock-empty">None in hand</span>';
  document.getElementById('storage-warning').innerHTML=storageOK?'':'<p class="storagewarn">This browser couldn’t save your tracker.</p>';
  document.getElementById('saved').textContent=storageOK?'Saved in this browser':'Session only · Changes may not survive closing this tab';
  if(focus) document.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
@@ -3452,11 +3468,33 @@ const AcademyUI=(() => {
 })();
 
 (() => {
-  const completed=document.createElement('section');completed.id='completed-strip';completed.className='completed-strip';completed.setAttribute('aria-labelledby','completed-heading');
-  completed.innerHTML='<h2 id="completed-heading">Completed <span id="completed-total"></span></h2>';
-  const list=document.getElementById('completed');document.querySelector('.queuehead').before(completed);completed.append(list);list.setAttribute('role','list');
-  const oldRender=render;
-  render=function(){oldRender();const count=state.queue.filter(q=>q.done).length;completed.hidden=!count;document.getElementById('completed-total').textContent=count;};
+  const strip = document.createElement('section');
+  strip.id = 'owned-items-strip';
+  strip.setAttribute('aria-label', 'Owned items');
+  strip.innerHTML = '<div role="group" aria-label="Loose components"></div><div role="group" aria-label="Equipped items"></div>';
+  const [looseColumn, equippedColumn] = strip.children;
+  document.getElementById('bench').before(strip);
+  const completed = document.createElement('details');
+  completed.className = 'completed-drawer';
+  completed.innerHTML = '<summary>Manage completed items</summary>';
+  const list = document.getElementById('completed');
+  document.querySelector('.queuehead').before(completed);
+  completed.append(list);
+  list.setAttribute('role', 'list');
+
+  const tiles = items => items.map(([id, count]) => {
+    const label = esc(`${byId[id].name}: ${count}`);
+    return `<span class="owned-item-count" data-owned-item="${esc(id)}" role="img" aria-label="${label}" title="${label}">${icon(id)}<b aria-hidden="true">${count}</b></span>`;
+  }).join('');
+  const oldRender = render;
+  render = function() {
+    oldRender();
+    const {loose, equipped} = Tracker.visibleInventory(state);
+    looseColumn.innerHTML = tiles(loose);
+    equippedColumn.innerHTML = tiles(equipped);
+    strip.hidden = !loose.length && !equipped.length;
+    completed.hidden = !state.queue.some(q => q.done);
+  };
   render();
 })();
 
@@ -3993,9 +4031,11 @@ const DialogDismiss = {
     compFit.innerHTML=tier?academyTierBadges(guide,tier):'';
     if(fit?.selectable)compFit.dataset.fitScore=fit.fitScore;
     else delete compFit.dataset.fitScore;
-    const alternative=CompFinder.alternative(state)?.guide;
-    alternativeTitle.textContent=alternative?'A better fit for your game':'No better fit yet';
-    alternativeStatus.textContent=alternative?'':!Academy.isCurrent()
+    const lock=CompFinder.anchorLock(state);
+    const alternative=lock?null:CompFinder.alternative(state)?.guide;
+    alternativeTitle.textContent=lock?'Locked in by '+lock:alternative?'A better fit for your game':'No better fit yet';
+    alternativeStatus.hidden=!!lock||!!alternative;
+    alternativeStatus.textContent=lock||alternative?'':!Academy.isCurrent()
       ?'Refresh live data to compare your plan with other comps.'
       :tierOnly?'Record items or augments to compare builds.':'Record more items or augments to check again.';
     alternativeButton.hidden=!alternative;

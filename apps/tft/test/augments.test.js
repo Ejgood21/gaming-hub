@@ -184,6 +184,20 @@ test('the veto remains visible with saved data while positive advice waits for l
   assert.equal(AugmentAdvisor.compare(plan).best.augment.apiName,fighter);
 });
 
+test('a saved goal without current data keeps the entered offer available to record', () => {
+  const {AugmentAdvisor} = createModel({academy, meta, core, requireLive:true});
+  const plan = {
+    activeComp:{id:apFast9.id, title:apFast9.title, guide:apFast9},
+    queue:[], owned:{}, pins:[],
+    augmentOffers:{...AugmentAdvisor.newOffers(0), ids:[caps,'','']}
+  };
+  const comparison = AugmentAdvisor.compare(plan);
+  assert.equal(comparison.message, 'Live augment data unavailable. Refresh live data to compare offers.');
+  assert.deepEqual(verdicts(comparison), ['unavailable']);
+  assert.equal(AugmentAdvisor.record(plan,0), true);
+  assert.equal(plan.chosenAugments[0], caps);
+});
+
 test('augment verdicts distinguish the pick, decent fit, eligible rerolls and unsupported offers', () => {
   const {plan, AugmentAdvisor} = setup([caps,tears,kingslayer]);
   const before = AugmentAdvisor.compare(plan);
