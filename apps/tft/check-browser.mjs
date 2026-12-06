@@ -347,7 +347,7 @@ async function replayFixtures() {
 
   const card = name => page.locator('#queue .qcard').filter({has:page.getByRole('heading',{name,exact:true})});
   const holders = name => card(name).locator('.item-owner').allTextContents();
-  const hero = page.locator('#next-build');
+  const shoppingPanel = page.locator('.shopping');
   assert.equal(await page.locator('.opener-banner').count(),0);
   assert.equal(await page.locator('#augment-round-priority').innerText(),'2-1: Econ › Item › Combat');
   const lockedFit = async () => Number(await page.locator('#comp-fit').getAttribute('data-fit-score'));
@@ -379,7 +379,7 @@ async function replayFixtures() {
   for(const width of [390,1440]){
     await page.setViewportSize({width,height:844});
     await page.evaluate(()=>scrollTo(0,0));
-    const heroTop=(await hero.boundingBox()).y;
+    const shoppingTop=(await shoppingPanel.boundingBox()).y;
     if(width===390){
       assert.equal(await inViewport(toggle),true);
       assert.equal(await inViewport(stock(rod,1)),true);
@@ -388,11 +388,11 @@ async function replayFixtures() {
       await toggle.click();
     }else{
       assert.equal(await toggle.isVisible(),false);
-      const target=await hero.boundingBox();
+      const target=await shoppingPanel.boundingBox();
       assert.ok((await bench.boundingBox()).x>=target.x+target.width);
     }
     assert.equal(await inViewport(bench),true);
-    assert.equal((await hero.boundingBox()).y,heroTop);
+    assert.equal((await shoppingPanel.boundingBox()).y,shoppingTop);
     assert.equal(await owned(rod).textContent(),'1');
     assert.equal(await owned(vest).textContent(),'1');
     await add(rod);
@@ -684,6 +684,34 @@ async function replayCompIcons() {
   }
 }
 
+async function checkNextItemBadge(page, plan) {
+  assert.equal(await page.locator('#next-build').count(),0);
+  const badge = page.locator('.shopping > #next-item-badge:has(+ #shopping)');
+  const first = page.locator('#queue .qcard').first();
+  const name = await first.locator('h3').innerText();
+  const itemIcon = badge.locator('img');
+  assert.ok(await badge.isVisible());
+  assert.equal(await badge.locator('strong').innerText(),`Next: ${name}`);
+  assert.equal(await itemIcon.getAttribute('src'),await first.locator('.queue-item-pivot > img').getAttribute('src'));
+  assert.match(await badge.locator('.next-item-status').innerText(),/^(?:\d+ \/ \d+ components|Ready to make|Record when received)$/);
+  assert.ok(await badge.evaluate(el=>{
+    const {height,right} = el.getBoundingClientRect();
+    return height<=24 && right<=innerWidth && getComputedStyle(el).whiteSpace==='nowrap';
+  }));
+
+  const pending = plan.queue.filter(item=>!item.done);
+  for (const {item} of pending) {
+    await page.getByRole('button',{name:'Record received item',exact:true}).click();
+    await page.locator(`[data-receive-item="${item}"]`).click();
+  }
+  assert.equal(await page.locator('#queue .qcard').count(),0);
+  assert.ok(await badge.isVisible());
+  assert.equal(await badge.innerText(),'Queue complete');
+  assert.equal(await badge.locator('img, .next-item-status').count(),0);
+  for (let i=0;i<pending.length;i++) await page.locator('#undo').click();
+  assert.equal(await badge.locator('strong').innerText(),`Next: ${name}`);
+}
+
 async function replayLive() {
   for (const width of [390,1440]) {
     const page = await newPage(width,process.env.TFT_BROWSER_IGNORE_HTTPS_ERRORS==='1');
@@ -747,6 +775,7 @@ async function replayLive() {
     assert.equal(plan.activeComp.code,teamCode);
     assert.equal(plan.activeComp.patch,patch);
     assert.ok(plan.queue.length>0);
+    await checkNextItemBadge(page,plan);
 
     if (set===19 && champions.some(unit=>unit.apiName==='DA_19_Ahri')) {
       await page.locator('#queue [data-champion-builds]').first().click();
@@ -784,7 +813,7 @@ async function replayLive() {
     await checkNewGame(page,patch,champion);
     await page.close();
     assert.deepEqual(errors,[]);
-    console.log(`${width} × 844 · Live Set ${set} Patch ${patch} · ${guides.length} Academy comps matched · ${guide.title} imported with Ctrl+V · menu cleanup and New game passed · zero console errors`);
+    console.log(`${width} × 844 · Live Set ${set} Patch ${patch} · ${guides.length} Academy comps matched · ${guide.title} imported with Ctrl+V · next item, queue complete, menu cleanup, and New game passed · zero console errors`);
   }
 }
 
