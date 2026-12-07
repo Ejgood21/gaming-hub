@@ -15,6 +15,16 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
   };
   const completedTypes = new Set(['craftables','radiants','ornns','emblems']);
 
+  function boardTransformReason(guide, plan) {
+    const carryId = guide?.mainChampion?.apiName;
+    const carry = Academy.snapshot.champions.find(unit => unit.apiName === carryId);
+    const name = carry?.name || guide?.mainChampion?.name;
+    const unit = name && CompFinder.units(plan).find(unit => unit.apiName === carryId);
+    const loss = unit ? `your ${unit.stars}-star ${name} would be gone` :
+      name ? `any ${name} on your board would be gone` : 'your current champions would be gone';
+    return `Replaces your whole board — ${loss}.`;
+  }
+
   function pluralItemName(name) {
     return name.replace(/(\w+)(?= of |$)/i, '$1s');
   }
@@ -84,7 +94,7 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
     context(plan){
       const guide=CompFinder.goalGuide(plan);
       const goalPlan=Academy.requireLive?CompFinder.goalPlan(plan):plan;
-      const primary=!plan.activeComp&&CompFinder.ranked(plan).find(row=>!row.blocked);
+      const primary=plan.activeComp?undefined:CompFinder.ranked(plan).find(row=>!row.blocked);
       const fitGuide=guide||primary?.guide;
       const targets=guide
         ? goalPlan.queue.filter(q=>!q.done)
@@ -93,17 +103,21 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
       const names=new Set((guide?.finalComp||[]).map(unit=>Academy.snapshot.champions.find(c=>c.apiName===unit.apiName)?.name));
       const placed=guide?goalPlan.queue.filter(q=>q.done&&names.has(holders.get(q.uid))).map(q=>q.item):
         primary?.placements.map(p=>p.item)||[];
-      return {guide:fitGuide,held:this.held(plan),fit:augmentFit.context(plan,fitGuide,targets,placed),
+      return {plan,guide:fitGuide,held:this.held(plan),fit:augmentFit.context(plan,fitGuide,targets,placed),
         needs:Tracker.allocate({...goalPlan,queue:targets},DATA.items).needs};
     },
     evaluate(augment,ctx,round){
-      const {guide,held,fit,needs}=ctx;
-      if(held.includes(augment.apiName))return {augment,reasons:[{text:'Already selected'}],invalid:true};
+      const {plan,guide,held,fit,needs}=ctx;
+      const invalid=held.includes(augment.apiName);
+      const offRound=!this.eligible(augment,round);
+      const rounds=offRound?augment.stages.map(stage=>stages.indexOf(stage)).filter(index=>index>=0):[];
+      if(augmentFit.transformsBoard(augment)){
+        const reason=boardTransformReason(guide||Academy.guide(plan),plan);
+        return {augment,veto:true,score:0,invalid,offRound,rounds,reasons:[{text:reason}]};
+      }
+      if(invalid)return {augment,reasons:[{text:'Already selected'}],invalid:true};
       const mismatch=guide&&augmentFit.damageMismatch(augment,fit);
-      if(!this.eligible(augment,round))return {
-        augment,mismatch,reasons:[{text:this.roundNotice(augment,round)}],offRound:true,
-        rounds:augment.stages.map(stage=>stages.indexOf(stage)).filter(index=>index>=0)
-      };
+      if(offRound)return {augment,mismatch,reasons:[{text:this.roundNotice(augment,round)}],offRound,rounds};
       if(mismatch)return {augment,mismatch,score:0,reasons:[{text:mismatch}]};
       if(!guide)return {augment,score:0,reasons:[{text:'Live goal unavailable'}]};
 
@@ -130,21 +144,26 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
         if(!augment)return [];
         return [{...this.evaluate(augment,ctx,round),slot}];
       });
-      const valid=rows.filter(r=>!r.invalid&&!r.offRound).sort((a,b)=>
+      const valid=rows.filter(r=>!r.invalid&&!r.offRound&&!r.veto).sort((a,b)=>
         Number(!!b.academy)-Number(!!a.academy)||b.score-a.score||a.slot-b.slot);
       const allEntered=offers.ids.every(Boolean)&&rows.length===offers.ids.length;
-      const best=selected&&valid.find(row=>!row.mismatch),rerolls=[];
+      const best=valid.find(row=>!row.mismatch&&(row.academy||row.contextual&&row.score>0)),rerolls=[];
+      const noFit='None of these fit your comp.';
       let action='enter',message='Enter your three offers';
-      if(!selected&&rows.length){
+      if(!Academy.isCurrent()){
+        action='unknown';
+        message='Live augment data unavailable. Refresh live data to compare offers.';
+      }else if(!selected&&rows.length){
         action='unknown';
         message='Live goal unavailable for these offers.';
       }else if(best?.academy){
         action='take';
-      }else if(allEntered&&valid.length){
-        if(best&&valid.length===rows.length){
+      }else if(allEntered){
+        const unsupported=valid.filter(r=>!r.mismatch&&!r.contextual);
+        if(unsupported.length&&rows.every(r=>!r.invalid&&!r.offRound)){
           const alternatives=this.available(plan,offers).filter(a=>this.eligible(a,round))
             .map(a=>this.evaluate(a,ctx,round)).filter(r=>r.academy);
-          for(const row of valid.filter(r=>!r.mismatch&&!r.contextual)){
+          for(const row of unsupported){
             const example=alternatives.find(r=>r.augment.tier===row.augment.tier);
             if(example)rerolls.push({slot:row.slot,reason:`Same-rarity option · ${example.augment.name}`});
           }
@@ -153,11 +172,12 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
           action='reroll';
           const names=rerolls.map(r=>rows.find(row=>row.slot===r.slot).augment.name);
           message=names.length===1?`Reroll ${names[0]} if available`:'Reroll a marked offer if available';
-        }else if(best?.contextual&&best.score>0){
+          if(!best)message=noFit+' '+message;
+        }else if(best){
           action='lean';
         }else{
           action='unknown';
-          message=rows.some(r=>r.offRound)?'Check the round on the marked offer':'No clear pick';
+          message=noFit+(rows.some(r=>r.offRound)?' Check the round on the marked offer.':' Reroll if available.');
         }
       }else if(rows.length||offers.awaiting?.some(Boolean)){
         action='partial';
@@ -166,12 +186,16 @@ module.exports = function createAugmentAdvisor({Academy, CompFinder, Tracker, Of
       }
       for(const row of rows){
         const top=row===best&&(action==='take'||action==='lean');
-        row.verdict=!selected&&!row.invalid&&!row.offRound?'unavailable':
-          row.invalid||row.offRound||row.mismatch?'avoid':
+        row.verdict=row.veto||row.invalid||row.offRound||row.mismatch?'avoid':
+          !selected?'unavailable':
           top?'take':
           rerolls.some(r=>r.slot===row.slot)?'reroll':
           row.academy||row.contextual?'decent':'avoid';
         row.verdictLine=(verdictPrefixes[row.verdict]||'No live verdict for ')+row.augment.name;
+        if(row.veto){
+          row.phrase=row.reasons[0].text;
+          continue;
+        }
         row.phrase=row.mismatch||(row.offRound?`Wrong round — Academy lists it for ${row.augment.stages.join(' and ')}`:
           row.invalid?'Already taken':
           row.verdict==='reroll'?'Reroll this one':'No clear fit');

@@ -384,7 +384,8 @@ test('a reported Jeweled Lotus I is recordable even when Academy lists later rou
 test('Deadlier Caps at 3-2 explains the mismatch and offers 2-1', () => {
   const {AugmentAdvisor} = model();
   const id = 'DA_DeadlierCaps';
-  const input = plan({augmentOffers:{round:1,ids:[id,'',''],seen:[]}});
+  const input = plan({activeComp:{guide:apFast9},queue:[queue('RabadonsDeathcap')],
+    augmentOffers:{round:1,ids:[id,'',''],seen:[]}});
   const wrong = AugmentAdvisor.compare(input);
   assert.equal(wrong.action,'partial');
   assert.equal(wrong.best,undefined);
