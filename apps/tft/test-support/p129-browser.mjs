@@ -38,15 +38,14 @@ export async function checkHolderCard(page, id, name) {
   const stats = card.locator('.holder-advice-stats');
   const tier = await stats.locator('.build-tier').innerText();
   const threshold = /^[SA]$/.test(tier)?'Recommended':'Below threshold';
-  assert.match(await stats.innerText(),new RegExp(`^MetaTFT\\s+${tier}\\s+${threshold} · \\d+\\.\\d{2} avg place · [\\d,]+ games$`));
+  assert.match(await stats.innerText(),new RegExp(`^MetaTFT across all comps\\s+${tier}\\s+${threshold} · \\d+\\.\\d{2} avg place · [\\d,]+ games$`));
   return card;
 }
 
-async function checkUnrecommendedAdvice(page, id, name, emblem=false) {
+async function checkUnrecommendedEmblem(page, id, name) {
   const advice=page.locator('#holder-advice');
-  const line=advice.locator('.holder-advice-message').filter({hasText:emblem
-    ?'No MetaTFT build uses this item yet this patch.'
-    :'No MetaTFT build uses this item.'}).filter({has:page.getByRole('img',{name,exact:true})});
+  const line=advice.locator('.holder-advice-message').filter({hasText:'No MetaTFT build uses this item yet this patch.'})
+    .filter({has:page.getByRole('img',{name,exact:true})});
   const below=advice.locator(`[data-holder-item="${id}"]`).filter({hasText:'Below threshold'});
   await line.or(below).waitFor({timeout:60000});
   await checkItemIcons(line.or(below).locator('.item-icon'));
@@ -59,32 +58,21 @@ export async function checkLiveHolderAdvice(page, width) {
   await page.getByRole('button',{name:'Choose '+initial,exact:true}).click();
   await checkAdviceGoal(page,initial);
 
-  await receiveItem(page,'Deathblade','Deathblade');
-  await checkHolderCard(page,'Deathblade',new RegExp('holds this item in '+RegExp.escape(initial)));
-
-  await receiveItem(page,'Quicksilver','Quicksilver');
-  const cross=await checkHolderCard(page,'Quicksilver',/holds this item in /);
-  assert.equal(await cross.locator('.holder-advice-reason').innerText(),`No S/A holder in ${initial}.`);
-
-  const noItem='Academy_DA_Artifact_Manazane';
-  await receiveItem(page,'Manazane',noItem);
-  await checkUnrecommendedAdvice(page,noItem,'Manazane');
-
   await receiveItem(page,'Heartsteel Emblem','Academy_DA_Heartsteel19_Emblem');
-  await checkUnrecommendedAdvice(page,'Academy_DA_Heartsteel19_Emblem','Heartsteel Emblem',true);
+  await checkUnrecommendedEmblem(page,'Academy_DA_Heartsteel19_Emblem','Heartsteel Emblem');
 
   const emblem='Academy_DA_Arcanist19_Emblem';
   await receiveItem(page,'Arcanist Emblem',emblem);
-  const verdict=await checkHolderCard(page,emblem,/^(?:Pivot to .+ with .+|.+ holds this item in .+)$/);
+  const verdict=await checkHolderCard(page,emblem,/^(?:Pivot to .+ with .+|.+ can hold this item (?:in|on the early board for) .+)$/);
   assert.equal(await goal.innerText(),'Goal: '+initial);
   const pivot=verdict.getByRole('button',{name:/^Switch goal to /});
   const tier=await verdict.locator('.build-tier').innerText();
   const recommendsPivot=(await verdict.locator('h3').innerText()).startsWith('Pivot to ');
   assert.equal(await pivot.count(),Number(recommendsPivot));
   if (!recommendsPivot) {
-    if (/^[SA]$/.test(tier)) assert.ok((await verdict.locator('h3').innerText()).endsWith(' in '+initial));
+    if (/^[SA]$/.test(tier)) assert.ok((await verdict.locator('h3').innerText()).endsWith(initial));
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
-    console.log(`${width} × 844 · live emblem holder (${tier} tier), in-comp and cross-comp holders, and item icon tooltips passed`);
+    console.log(`${width} × 844 · live emblem holder (${tier} tier) and item icon tooltips passed`);
     return;
   }
   assert.match(tier,/^[SA]$/);
@@ -93,9 +81,9 @@ export async function checkLiveHolderAdvice(page, width) {
   if(width===390)await pivot.tap();
   else await pivot.click();
   await checkAdviceGoal(page,destination);
-  await checkHolderCard(page,emblem,new RegExp('holds this item in '+RegExp.escape(destination)));
+  await checkHolderCard(page,emblem,new RegExp('can hold this item (?:in|on the early board for) '+RegExp.escape(destination)));
   const pending=await page.evaluate(()=>JSON.parse(localStorage.getItem('carousel-tracker-v1')).queue.filter(q=>!q.done));
   assert.ok(pending.length&&pending.every(q=>q.sourceComp===destination));
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
-  console.log(`${width} × 844 · live emblem, exact no-use, in-comp and cross-comp holders, and one-tap goal pivot to ${destination} passed`);
+  console.log(`${width} × 844 · live emblem, exact no-use, and one-tap goal pivot to ${destination} passed`);
 }

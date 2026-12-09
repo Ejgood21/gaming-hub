@@ -15,12 +15,22 @@
   }
   function card(item,emblem,goal,result){
     const itemArt=IconUI.itemIcon(item);
+    if(result.status==='judgment'){
+      const champion=MetaBuilds.champion(result.unit).name;
+      return `<article class="holder-advice-card panel" data-holder-item="${esc(item)}">
+        <div class="holder-advice-title">${itemArt}<h3>${esc(`Try ${champion} in ${result.guide.title}`)}</h3></div>
+        <p class="holder-advice-reason">Judgment call based on the Academy guide’s main carry.</p>
+      </article>`;
+    }
+    if(result.status==='no-holder'){
+      return `<p class="holder-advice-message">${itemArt} No good holder in ${esc(result.guide.title)}.</p>`;
+    }
     if(result.status==='none'){
       return `<p class="holder-advice-message">${itemArt} No MetaTFT build uses this item${emblem?' yet this patch':''}.</p>`;
     }
     if(!result.match){
       const message=result.status==='checking'?'Checking live MetaTFT builds…':
-        result.status==='outside'?'No available target comp includes a MetaTFT holder.':
+        result.status==='outside'?'No available target comp has a guide-itemed MetaTFT holder.':
           'Live MetaTFT builds are incomplete.';
       return `<p class="holder-advice-message">${itemArt} ${esc(message)}</p>`;
     }
@@ -28,14 +38,16 @@
     const different=guide.id!==goal?.id;
     const recommended=MetaBuilds.isRecommendedTier(build.tier);
     const canPivot=emblem&&different&&recommended;
-    const verdict=canPivot?`Pivot to ${guide.title} with ${champion}`:`${champion} holds this item in ${guide.title}`;
+    const early=!guide.finalComp.some(u=>u.apiName===unit&&u.items?.length);
+    const verdict=canPivot?`Pivot to ${guide.title} with ${champion}`:
+      `${champion} can hold this item ${early?'on the early board for':'in'} ${guide.title}`;
     const reason=emblem
       ?`No ranked Academy guide uses this emblem.${canPivot&&goal?` This is the best supported pivot from ${goal.title}.`:''}`
-      :different?`No S/A holder in ${goal.title}.`:'';
+      :'';
     return `<article class="holder-advice-card panel" data-holder-item="${esc(item)}">
       <div class="holder-advice-title">${itemArt}<h3>${esc(verdict)}</h3></div>
       <div class="holder-advice-build">${build.ids.map(IconUI.itemIcon).join('')}</div>
-      <p class="holder-advice-stats">MetaTFT ${IconUI.tierBadge(build.tier)} <span>${recommended?'Recommended':'Below threshold'} · ${build.avg.toFixed(2)} avg place · ${build.games.toLocaleString()} games</span></p>
+      <p class="holder-advice-stats">MetaTFT across all comps ${IconUI.tierBadge(build.tier)} <span>${recommended?'Recommended':'Below threshold'} · ${build.avg.toFixed(2)} avg place · ${build.games.toLocaleString()} games</span></p>
       ${reason?`<p class="holder-advice-reason">${esc(reason)}</p>`:''}
       ${canPivot?`<button type="button" data-choose-comp="${esc(guide.id)}">Switch goal to ${esc(guide.title)}</button>`:''}
     </article>`;

@@ -11,9 +11,10 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
     }
     return playable;
   }
-  function roster(guide){
+  function itemedRoster(guide){
     const known=playableUnits();
-    return [...new Set(guide.finalComp.map(u=>u.apiName))].filter(unit=>known.has(unit));
+    return [...new Set([...guide.finalComp,...(guide.earlyComp||[])]
+      .filter(unit=>unit.items?.length&&known.has(unit.apiName)).map(unit=>unit.apiName))];
   }
   const recommended=result=>result.match&&MetaBuilds.isRecommendedTier(result.match.build.tier);
   function scan(units,item,request,compare){
@@ -24,7 +25,7 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
     if(MetaBuilds.hasUnmappedHolderBuild(units,item,{recommendedOnly:true}))return {status:'unavailable'};
     return {status:'checked',match,unmapped:!match&&MetaBuilds.hasUnmappedHolderBuild(units,item)};
   }
-  const unitsIn=rows=>[...new Set(rows.flatMap(row=>roster(row.guide)))];
+  const unitsIn=rows=>[...new Set(rows.flatMap(row=>itemedRoster(row.guide)))];
   return {
     items(plan,goal,ranked){
       const emblems=new Set(Academy.snapshot.items.filter(i=>i.type==='emblems').map(i=>i.apiName));
@@ -53,20 +54,19 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
       return items;
     },
     find(item,emblem,goal,ranked,request){
-      const candidates=ranked.filter(row=>!row.blocked&&row.guide.id!==goal?.id);
       if(!emblem){
         if(!goal)return {status:'unavailable'};
-        const own={...scan(roster(goal),item,request),guide:goal};
-        if(own.status!=='checked'||recommended(own))return own;
-        const fallback=scan(unitsIn(candidates),item,request);
-        if(fallback.status!=='checked')return fallback;
-        if(own.match&&!recommended(fallback))return own;
-        if(!fallback.match)return {status:own.unmapped||fallback.unmapped?'unavailable':'none'};
-        return {...fallback,guide:candidates.find(row=>roster(row.guide).includes(fallback.match.unit)).guide};
+        const result=scan(itemedRoster(goal),item,request);
+        if(result.status!=='checked')return result;
+        if(result.match)return {...result,guide:goal};
+        if(result.unmapped)return {status:'unavailable'};
+        const unit=goal.mainChampion?.apiName;
+        return playableUnits().has(unit)?{status:'judgment',guide:goal,unit}:{status:'no-holder',guide:goal};
       }
 
       // A pivot must be actionable. Compare comp tier and owned item fit
       // before allowing MetaTFT holder tier and sample size to break a tie.
+      const candidates=ranked.filter(row=>!row.blocked&&row.guide.id!==goal?.id);
       if(goal){
         const selected=ranked.find(row=>row.guide.id===goal.id);
         if(selected&&!selected.blocked)candidates.push(selected);
@@ -85,7 +85,7 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
         if(result.status!=='checked')return result;
         unmapped ||= result.unmapped;
         if(result.match){
-          const match={...result,guide:group.find(row=>roster(row.guide).includes(result.match.unit)).guide};
+          const match={...result,guide:group.find(row=>itemedRoster(row.guide).includes(result.match.unit)).guide};
           if(recommended(match))return match;
           reference ||= match;
         }

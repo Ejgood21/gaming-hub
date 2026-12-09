@@ -13,6 +13,7 @@ import {checkLiveHolderAdvice} from './test-support/p129-browser.mjs';
 import {checkBoardTransformVeto} from './test-support/p130-browser.mjs';
 import {checkAnchorLockAndInventory, anchorInventoryState} from './test-support/p131-browser.mjs';
 import {checkItemIcons,checkOwnedItemsBoard,checkTierGroups} from './test-support/p132-browser.mjs';
+import {checkLuckyKayleHolder,checkNoItemHolder} from './test-support/p135-browser.mjs';
 
 const require = createRequire(import.meta.url);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -837,6 +838,29 @@ async function replayAnchorInventory() {
   }
 }
 
+async function replayNoItemHolder() {
+  const original=academy.guides.find(guide=>guide.title==='Ahri Morgana');
+  const guide={...original,earlyComp:[],finalComp:original.finalComp.map(unit=>
+    unit.apiName===original.mainChampion.apiName?unit:{...unit,items:[]})};
+  const respond=liveFixture({guides:[guide],allowOtherUnits:true});
+  for(const width of [390,1440]){
+    const page=await newPage(width);
+    await routeFixture(page,async url=>{
+      const response=await respond(url);
+      if(url.pathname.endsWith('_items')&&url.searchParams.get('unit')==='DA_18_Morgana'){
+        const data=await response.json();
+        data.builds[0].buildNames='DA_GuinsoosRageblade|DA_HandOfJustice|DA_JeweledGauntlet';
+      }
+      return response;
+    });
+    await page.goto(origin);
+    await checkNoItemHolder(page,guide);
+    await page.close();
+    assert.deepEqual(errors,[]);
+    console.log(`${width} × 844 · No-item MetaTFT match, carry judgment, and scrollable Assign picker passed · zero console errors`);
+  }
+}
+
 async function replayLive() {
   for (const width of [390,1440]) {
     const page = await newPage(width,process.env.TFT_BROWSER_IGNORE_HTTPS_ERRORS==='1');
@@ -981,6 +1005,14 @@ async function replayLive() {
     await checkAcademyBuildPanel(page,fullBuild,assets);
     console.log(`${width} × 844 · ${fullBuild.title} · eight Academy augments in order, augment types, early units, flex units, and alt builds passed`);
     await page.close();
+    const luckyKayle=guides.find(guide=>guide.title==='Lucky Kayle');
+    if(set===19)assert.ok(luckyKayle,'Missing the live Lucky Kayle guide');
+    if(luckyKayle){
+      const holderPage=await newPage(width,process.env.TFT_BROWSER_IGNORE_HTTPS_ERRORS==='1');
+      await holderPage.goto(origin);
+      await checkLuckyKayleHolder(holderPage,luckyKayle,champions);
+      await holderPage.close();
+    }
     assert.deepEqual(errors,[]);
     console.log(`${width} × 844 · Live Set ${set} Patch ${patch} · ${guides.length} Academy comps matched · ${guide.title} imported with Ctrl+V · next item, queue complete, menu cleanup, and New game passed · zero console errors`);
   }
@@ -990,6 +1022,7 @@ try {
   await replayCompIcons();
   await replayAnchorInventory();
   await replayBestHolder();
+  await replayNoItemHolder();
   if (process.argv.includes('--live')) await replayLive();
   else {
     await replayInlinePivotLink();

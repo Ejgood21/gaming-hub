@@ -17,12 +17,12 @@ const goal=guide('Goal','A',[unit(ahri,['DA_Deathblade']),unit(morgana)]);
 const high=guide('Higher fit','A',[unit(caitlyn,['DA_InfinityEdge'])]);
 const less=guide('Lower fit','A',[unit(taric,['DA_WarmogsArmor'])]);
 
-function setup() {
+function setup(goalGuide=goal) {
   const {Academy,MetaBuilds,CompFinder,HolderAdvisor}=createModel({
     academy,core,meta:{units:[]},requireLive:true
   });
   const emblem=academy.items.find(i=>i.apiName===brawler);
-  Academy.useSnapshot({...academy,guides:[goal,high,less],
+  Academy.useSnapshot({...academy,guides:[goalGuide,high,less],
     champions:academy.champions.filter(c=>[ahri,morgana,caitlyn,taric].includes(c.apiName)),
     items:[...academy.items,{...emblem,apiName:placeholder,name:'Generic Emblem'}]});
   Academy.live=true;
@@ -30,17 +30,17 @@ function setup() {
     unit,builds,set:'TFTSet18',patch:academy.patch,updated:Date.now(),fetchedAt:Date.now()
   },source);
   const plan={queue:[],pins:[],owned:{SparringGloves:1}};
-  CompFinder.choose(plan,goal.id);
+  CompFinder.choose(plan,goalGuide.id);
   const request=units=>{assert.ok(units.length);return 'checking';};
   const find=(api,emblem=false,ranked=CompFinder.ranked(plan))=>
-    HolderAdvisor.find(Academy.itemMap.get(api),emblem,goal,ranked,request);
+    HolderAdvisor.find(Academy.itemMap.get(api),emblem,goalGuide,ranked,request);
   return {Academy,CompFinder,HolderAdvisor,cache,find,plan};
 }
 
 test('an emblem consults comp tier and owned-item fit before holder tier and games',()=>{
   const {cache,find}=setup();
   cache(ahri,[build(brawler,'S',900)]);
-  cache(morgana,[]);
+  cache(morgana,[build(brawler,'S',2000)]);
   cache(caitlyn,[build(brawler,'A',100)]);
   cache(taric,[build(brawler,'S',400)]);
   const rows=[
@@ -48,6 +48,7 @@ test('an emblem consults comp tier and owned-item fit before holder tier and gam
     {guide:goal,itemScore:0,componentScore:2},
     {guide:high,itemScore:24,componentScore:0}
   ];
+  assert.equal(find(brawler,true,[rows[1]]).match.unit,ahri);
   assert.equal(find(brawler,true,rows).guide.id,high.id);
   rows[0].guide={...less,tier:'S'};
   assert.equal(find(brawler,true,rows).guide.id,less.id);
@@ -56,18 +57,40 @@ test('an emblem consults comp tier and owned-item fit before holder tier and gam
   assert.equal(find(brawler,true,rows).match.unit,taric);
 });
 
-test('off-plan holders check the goal first, then use the strongest build in other targets',()=>{
+test('off-plan holder stats come from guide-itemed units in the goal',()=>{
   const {Academy,HolderAdvisor,cache,find,plan}=setup();
   cache(ahri,[build('DA_RedBuff','A'),build('DA_BlueBuff','B')]);
-  cache(morgana,[]);
+  cache(morgana,[build('DA_RedBuff','S',1002),build('DA_BlueBuff')]);
   cache(caitlyn,[build('DA_RedBuff'),build('DA_BlueBuff','A')]);
   cache(taric,[build('DA_BlueBuff'),build('DA_Quicksilver','B')]);
   const redBuff=Academy.itemMap.get('DA_RedBuff');
   plan.queue.push({uid:'off-plan',item:redBuff,done:true});
   assert.deepEqual([...HolderAdvisor.items(plan,goal,[])],[[redBuff,false]]);
   assert.equal(find('DA_RedBuff').match.unit,ahri);
-  assert.equal(find('DA_BlueBuff').match.unit,taric);
-  assert.equal(find('DA_Quicksilver').match.build.tier,'B');
+  assert.equal(find('DA_BlueBuff').match.unit,ahri);
+  assert.equal(find('DA_BlueBuff').match.build.tier,'B');
+  assert.deepEqual(find('DA_Quicksilver'),{status:'judgment',guide:goal,unit:ahri});
+});
+
+test('a no-item unit’s global build cannot replace the carry judgment or require a lookup',()=>{
+  const {cache,find}=setup();
+  cache(ahri,[]);
+  const judgment={status:'judgment',guide:goal,unit:ahri};
+  assert.deepEqual(find('DA_GuinsoosRageblade'),judgment);
+  cache(morgana,[build('DA_GuinsoosRageblade','S',1002)]);
+  cache(ahri,[build('DA_GuinsoosRageblade')],'saved');
+  assert.equal(find('DA_GuinsoosRageblade').status,'checking');
+  cache(ahri,[]);
+  assert.deepEqual(find('DA_GuinsoosRageblade'),{status:'judgment',guide:goal,unit:ahri});
+});
+
+test('an itemed early-board unit is eligible and a missing carry can yield no holder',()=>{
+  const earlyGoal={...goal,earlyComp:[unit(caitlyn,['DA_InfinityEdge'])],mainChampion:{apiName:'unknown'}};
+  const {cache,find}=setup(earlyGoal);
+  cache(ahri,[]);
+  cache(caitlyn,[build('DA_GuinsoosRageblade')]);
+  assert.equal(find('DA_GuinsoosRageblade').match.unit,caitlyn);
+  assert.deepEqual(find('DA_RedBuff'),{status:'no-holder',guide:earlyGoal});
 });
 
 test('stale and incomplete scans cannot make a no-use claim, and placeholders never match',()=>{
