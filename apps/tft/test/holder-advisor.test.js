@@ -58,7 +58,7 @@ test('an emblem consults comp tier and owned-item fit before holder tier and gam
 
 test('off-plan holders check the goal first, then use the strongest build in other targets',()=>{
   const {Academy,HolderAdvisor,cache,find,plan}=setup();
-  cache(ahri,[build('DA_RedBuff','A')]);
+  cache(ahri,[build('DA_RedBuff','A'),build('DA_BlueBuff','B')]);
   cache(morgana,[]);
   cache(caitlyn,[build('DA_RedBuff'),build('DA_BlueBuff','A')]);
   cache(taric,[build('DA_BlueBuff'),build('DA_Quicksilver','B')]);
@@ -67,18 +67,26 @@ test('off-plan holders check the goal first, then use the strongest build in oth
   assert.deepEqual([...HolderAdvisor.items(plan,goal,[])],[[redBuff,false]]);
   assert.equal(find('DA_RedBuff').match.unit,ahri);
   assert.equal(find('DA_BlueBuff').match.unit,taric);
-  assert.equal(find('DA_Quicksilver').status,'none');
+  assert.equal(find('DA_Quicksilver').match.build.tier,'B');
 });
 
 test('stale and incomplete scans cannot make a no-use claim, and placeholders never match',()=>{
   const {cache,find}=setup();
   cache(ahri,[build(placeholder)],'saved');
   cache(morgana,[]);
-  cache(caitlyn,[build(coven,'B'),build(placeholder)]);
+  cache(caitlyn,[build(placeholder)]);
   cache(taric,[]);
   assert.equal(find(coven,true).status,'checking');
   cache(ahri,[{...build(placeholder),items:[placeholder,coven,'DA_HandOfJustice']}]);
   assert.equal(find(coven,true).status,'none');
+  cache(caitlyn,[build(coven,'B')]);
+  assert.equal(find(coven,true).match.build.tier,'B');
+  cache(taric,[build(coven,'A')]);
+  assert.equal(find(coven,true).match.unit,taric);
+  cache(caitlyn,[{...build(coven,'B'),items:[coven,'unmapped','DA_HandOfJustice']}]);
+  assert.equal(find(coven,true).match.unit,taric);
+  cache(taric,[]);
+  assert.equal(find(coven,true).status,'unavailable');
 });
 
 test('automatic selection is live, keeps legacy tracking, and never replaces an existing goal',()=>{

@@ -81,7 +81,7 @@ export async function checkAnchorLockAndInventory(page, active, rival, hero, hol
     return getComputedStyle(el).gridTemplateColumns.split(' ').length===2 &&
       left.top===right.top && left.right<right.left && right.right<=innerWidth &&
       tiles.length>1 && tiles.every(tile=>tile.querySelector('img')?.naturalWidth>0 && /^\d+$/.test(tile.textContent)) &&
-      /^\d+$/.test(el.textContent);
+      /^\d+$/.test(el.innerText.replace(/\s/g,''));
   }));
 
   await page.getByText('Manage completed items',{exact:true}).click();

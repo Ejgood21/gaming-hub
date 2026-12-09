@@ -15,11 +15,14 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
     const known=playableUnits();
     return [...new Set(guide.finalComp.map(u=>u.apiName))].filter(unit=>known.has(unit));
   }
+  const recommended=result=>result.match&&MetaBuilds.isRecommendedTier(result.match.build.tier);
   function scan(units,item,request,compare){
     const missing=units.filter(unit=>!MetaBuilds.dataFor({champion:unit}));
     if(missing.length)return {status:request(missing)};
     const match=MetaBuilds.bestHolder(units,item,compare);
-    return {status:!match&&MetaBuilds.hasUnmappedHolderBuild(units,item)?'unavailable':'checked',match};
+    if(recommended({match}))return {status:'checked',match};
+    if(MetaBuilds.hasUnmappedHolderBuild(units,item,{recommendedOnly:true}))return {status:'unavailable'};
+    return {status:'checked',match,unmapped:!match&&MetaBuilds.hasUnmappedHolderBuild(units,item)};
   }
   const unitsIn=rows=>[...new Set(rows.flatMap(row=>roster(row.guide)))];
   return {
@@ -53,11 +56,12 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
       const candidates=ranked.filter(row=>!row.blocked&&row.guide.id!==goal?.id);
       if(!emblem){
         if(!goal)return {status:'unavailable'};
-        const own=scan(roster(goal),item,request);
-        if(own.status!=='checked'||own.match)return {...own,guide:goal};
+        const own={...scan(roster(goal),item,request),guide:goal};
+        if(own.status!=='checked'||recommended(own))return own;
         const fallback=scan(unitsIn(candidates),item,request);
         if(fallback.status!=='checked')return fallback;
-        if(!fallback.match)return {status:'none'};
+        if(own.match&&!recommended(fallback))return own;
+        if(!fallback.match)return {status:own.unmapped||fallback.unmapped?'unavailable':'none'};
         return {...fallback,guide:candidates.find(row=>roster(row.guide).includes(fallback.match.unit)).guide};
       }
 
@@ -72,21 +76,28 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
       const compareFit=(a,b)=>tier(a)-tier(b)||fit(b)-fit(a);
       candidates.sort((a,b)=>compareFit(a,b)||Number(b.guide.id===goal?.id)-Number(a.guide.id===goal?.id));
       const compareBuild=MetaBuilds.compareEmblemHolders;
+      let reference,unmapped=false;
       for(let start=0;start<candidates.length;){
         let end=start+1;
         while(end<candidates.length&&compareFit(candidates[start],candidates[end])===0)end++;
         const group=candidates.slice(start,end);
         const result=scan(unitsIn(group),item,request,compareBuild);
         if(result.status!=='checked')return result;
-        if(result.match)return {...result,guide:group.find(row=>roster(row.guide).includes(result.match.unit)).guide};
+        unmapped ||= result.unmapped;
+        if(result.match){
+          const match={...result,guide:group.find(row=>roster(row.guide).includes(result.match.unit)).guide};
+          if(recommended(match))return match;
+          reference ||= match;
+        }
         start=end;
       }
+      if(reference)return reference;
       // A global no-use claim requires checking playable units outside the
       // actionable comps too, including units exclusive to gated comps.
       const checked=new Set(unitsIn(candidates));
       const outside=scan([...playableUnits()].filter(unit=>!checked.has(unit)),item,request,compareBuild);
       if(outside.status!=='checked')return outside;
-      return {status:outside.match?'outside':'none'};
+      return {status:outside.match?'outside':outside.unmapped||unmapped?'unavailable':'none'};
     }
   };
 };

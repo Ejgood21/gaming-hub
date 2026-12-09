@@ -95,7 +95,7 @@
     selection = emblem;
     catalog.hidden = true;
     back.hidden = results.hidden = false;
-    title.innerHTML = `${icon(id)} ${esc(item.name)}`;
+    title.innerHTML = `${IconUI.itemIcon(id)}<span>Emblem holders</span>`;
     const routes = EmblemExplorer.academyRoutes(emblem);
     const labels = {final:'Final board', alternate:'Alternate build', flex:'Flex option'};
     const choices = new Map();

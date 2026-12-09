@@ -5,9 +5,11 @@ const {decodeMetaSnapshot} = require('./snapshots');
 module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker, PivotPlanner, meta}) {
   const cache=new Map();
   const freshness=15*60000;
-  const isReferenceBuild=b=>['S','A'].includes(b.tier)&&!b.items.includes('TFT_Emblem_CHANGEME');
-  const compareReference=(a,b)=>'SA'.indexOf(a.tier)-'SA'.indexOf(b.tier)||b.score-a.score||b.games-a.games;
-  const compareEmblemHolders=(a,b)=>'SA'.indexOf(a.tier)-'SA'.indexOf(b.tier)||b.games-a.games||b.score-a.score;
+  const isRecommendedTier=tier=>tier==='S'||tier==='A';
+  const isReferenceBuild=b=>!b.items.includes('TFT_Emblem_CHANGEME');
+  const compareTier=(a,b)=>'SABCD'.indexOf(a.tier)-'SABCD'.indexOf(b.tier);
+  const compareReference=(a,b)=>compareTier(a,b)||b.score-a.score||b.games-a.games;
+  const compareEmblemHolders=(a,b)=>compareTier(a,b)||b.games-a.games||b.score-a.score;
   const key=entry=>JSON.stringify([entry.unit,entry.set,entry.patch]);
   const remember=(entry,source)=>{
     const id=key(entry),prior=cache.get(id);
@@ -90,21 +92,30 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
           return [{...b,ids,stalePatch:!this.isCompatible(data)}];
         });
     },
-    hasUnmappedHolderBuild(units,item){
+    hasUnmappedHolderBuild(units,item,{recommendedOnly=false}={}){
       return units.some(unit=>this.dataFor({champion:unit})?.builds.some(build=>{
-        if(!isReferenceBuild(build))return false;
+        if(!isReferenceBuild(build)||recommendedOnly&&!isRecommendedTier(build.tier))return false;
         const ids=build.items.map(id=>Academy.itemMap.get(id));
         return ids.includes(item)&&ids.some(id=>!byId[id]);
       }));
     },
+    isRecommendedTier,
     compareEmblemHolders,
-    bestHolder(units,item,compare=compareReference){
-      return units.flatMap(unit=>{
+    holderBuilds(units,item,compare=compareReference){
+      const bestByTier=new Map();
+      for(const unit of units){
         const data=this.dataFor({champion:unit});
-        if(!data)return [];
-        const build=this.referenceBuilds(unit,data).filter(b=>b.ids.includes(item)).sort(compare)[0];
-        return build?[{unit,build}]:[];
-      }).sort((a,b)=>compare(a.build,b.build))[0];
+        if(!data)continue;
+        for(const build of this.referenceBuilds(unit,data)){
+          if(!build.ids.includes(item))continue;
+          const prior=bestByTier.get(build.tier);
+          if(!prior||compare(build,prior.build)<0)bestByTier.set(build.tier,{unit,build});
+        }
+      }
+      return [...bestByTier.values()].sort((a,b)=>compare(a.build,b.build));
+    },
+    bestHolder(units,item,compare=compareReference){
+      return this.holderBuilds(units,item,compare)[0];
     },
     champion(name){
       if(!name)return;
@@ -133,7 +144,7 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
       const candidates=DATA.items.filter(i=>!i.academyOnly&&i.id!==original.id&&i.recipe.length===2&&(!craftableOnly||OfflineTracker.canCraft(plan.owned,i)));
       const best=new Map();
       for(const build of snapshot.builds){
-        if(strongOnly&&(!['S','A'].includes(build.tier)||build.games<100))continue;
+        if(strongOnly&&(!isRecommendedTier(build.tier)||build.games<100))continue;
         const mapped=build.items.map(id=>Academy.itemMap.get(id));
         if(mapped.some(id=>!id)||mapped.reduce((slots,id)=>slots+Academy.slotCost(id),0)>3||!this.fits(mapped,equipped))continue;
         // A replacement build must actually replace this copy of the target.
@@ -153,7 +164,7 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
       }
       return [...best.values()].sort((a,b)=>this.compare(a,b));
     },
-    compare(a,b){const tier={S:0,A:1,B:2,C:3,D:4};return tier[a.tier]-tier[b.tier]||b.score-a.score||b.plannedMatches-a.plannedMatches||b.games-a.games||a.item.name.localeCompare(b.item.name);},
+    compare(a,b){return compareTier(a,b)||b.score-a.score||b.plannedMatches-a.plannedMatches||b.games-a.games||a.item.name.localeCompare(b.item.name);},
     suggest(plan,uid,snapshot){
       const target=plan.queue.find(q=>q.uid===uid&&!q.done),original=target&&byId[target.item];
       if(!original||original.special||original.academyOnly||OfflineTracker.canCraft(plan.owned,original))return null;

@@ -12,6 +12,7 @@ import {checkListedCompIcons, checkSelectedCompIcon, checkPivotCompIcon} from '.
 import {checkLiveHolderAdvice} from './test-support/p129-browser.mjs';
 import {checkBoardTransformVeto} from './test-support/p130-browser.mjs';
 import {checkAnchorLockAndInventory, anchorInventoryState} from './test-support/p131-browser.mjs';
+import {checkItemIcons,checkOwnedItemsBoard,checkTierGroups} from './test-support/p132-browser.mjs';
 
 const require = createRequire(import.meta.url);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -115,9 +116,9 @@ async function selectReferenceChampion(page, champion) {
 
 async function checkTaricEmptyReference(page) {
   const dialog = page.locator('#meta-reference');
-  await dialog.getByText('No S/A builds recorded for Taric on MetaTFT yet this patch.',{exact:true}).waitFor();
+  await dialog.getByText('No builds recorded for Taric on MetaTFT yet this patch.',{exact:true}).waitFor();
   assert.equal(await dialog.locator('#reference-data-summary').innerText(),'0 builds · live');
-  assert.doesNotMatch(await dialog.innerText(),/unavailable|No matching S\/A builds/);
+  assert.doesNotMatch(await dialog.innerText(),/unavailable|No matching builds/);
   assert.equal(await dialog.locator('.reference-build').count(),0);
 }
 
@@ -140,7 +141,7 @@ async function replayInlinePivotLink() {
     return {...response,json:async()=>data};
   });
   await page.goto(origin);
-  await page.getByRole('button',{name:'Alune S/A builds',exact:true}).click();
+  await page.getByRole('button',{name:'Alune item builds',exact:true}).click();
   await page.locator('#reference-data-summary').getByText('1 builds · live',{exact:true}).waitFor();
   await checkUnitPageLinks(page,'Alune','https://www.metatft.com/units/18_Alune?set=TFTSet18',{inline:true});
   assert.deepEqual(errors,[]);
@@ -174,7 +175,7 @@ async function replayEmptyChampionBuilds() {
     return stats(url);
   });
   await page.goto(origin);
-  const openTaric = page.getByRole('button',{name:'Taric S/A builds',exact:true});
+  const openTaric = page.getByRole('button',{name:'Taric item builds',exact:true});
   const closeBuilds = page.getByRole('button',{name:'Close builds',exact:true});
   await openTaric.click();
   await checkTaricEmptyReference(page);
@@ -581,7 +582,9 @@ async function replayAugmentFixtures() {
 }
 
 async function replayBestHolder() {
-  const guide = academy.guides.find(g=>g.title==='Ahri Morgana');
+  const original = academy.guides.find(g=>g.title==='Ahri Morgana');
+  const guide = {...original,finalComp:original.finalComp.map(unit=>unit.apiName==='DA_Taric18'
+    ? {...unit,items:['DA_Bloodthirster']} : unit)};
   const roster = guide.finalComp.map(unit=>unit.apiName);
   const fixture = liveFixture({allowOtherUnits:true,guides:[guide]});
   const builds = {
@@ -602,6 +605,17 @@ async function replayBestHolder() {
       if(unit==='DA_Taric18')await taricPending;
       const data = await response.json();
       if(builds[unit])data.builds[0].buildNames=builds[unit];
+      if(unit==='DA_Taric18'){
+        for (const [buildNames,fourths] of [
+          ['DA_IonicSpark|DA_WarmogsArmor|DA_Crownguard',200],
+          ['DA_IonicSpark|DA_WarmogsArmor|DA_GargoyleStoneplate',161],
+          ['DA_RedBuff|DA_IonicSpark|DA_WarmogsArmor',100],
+          ['DA_RedBuff|DA_Quicksilver|DA_WarmogsArmor',75],
+          ['DA_RedBuff|DA_IonicSpark|DA_Crownguard',50],
+          ['DA_RedBuff|DA_IonicSpark|DA_GargoyleStoneplate',25]
+        ]) data.builds.push({buildNames,places:[0,0,0,fourths,200-fourths,0,0,0]});
+        data.items.push({places:[0,0,0,200,0,0,0,0]});
+      }
       if(unit==='DA_18_Sentry')data.builds=[];
       return {...response,json:async()=>data};
     });
@@ -612,7 +626,7 @@ async function replayBestHolder() {
     const openHolder = () => dialog.getByRole('button',{name:'Best holder for this item',exact:true}).click();
     const close = () => dialog.getByRole('button',{name:'Close builds',exact:true}).click();
     const pick = async name => {
-      await dialog.getByRole('button',{name:'Item',exact:true}).click();
+      await dialog.locator('#reference-holder-item-trigger').click();
       await dialog.getByRole('searchbox',{name:'Search item',exact:true}).fill(name);
       await dialog.getByRole('button',{name,exact:true}).click();
     };
@@ -626,33 +640,55 @@ async function replayBestHolder() {
     await close();
 
     await page.getByRole('button',{name:'Choose Ahri Morgana',exact:true}).click();
-    await page.getByRole('button',{name:'Open Ahri S/A item builds',exact:true}).click();
+    await page.getByRole('button',{name:'Open Ahri item builds',exact:true}).click();
     await openHolder();
-    assert.ok(!requested.includes('DA_Taric18'));
+    assert.ok(!requested.includes('DA_Karma18'));
     await pick('Red Buff');
     await result.getByText('Loading MetaTFT builds…',{exact:true}).waitFor();
     releaseTaric();
-    await result.getByText('Taric',{exact:true}).waitFor();
-    assert.equal(await result.locator('img.champ-icon').count(),1);
+    await result.getByText('Taric',{exact:true}).first().waitFor();
+    await checkTierGroups(result,['S','A','B','C','D']);
+    const recommended = result.locator('.holder-build').first();
     for(const item of ['Red Buff',"Guinsoo's Rageblade",'Infinity Edge']) {
-      assert.equal(await result.getByRole('img',{name:item,exact:true}).locator('img.icon').count(),1);
+      assert.equal(await recommended.getByRole('img',{name:item,exact:true}).locator('img.icon').count(),1);
     }
-    assert.equal(await result.locator('.holder-build-items img').count(),3);
-    assert.match(await result.locator('.holder-build-tier').innerText(),/^S\s+tier$/);
-    assert.match(await result.innerText(),/3\.56 avg place/);
-    assert.match(await result.innerText(),/63 games/);
+    await checkItemIcons(result.locator('.holder-build-items .item-icon'));
+    assert.match(await recommended.innerText(),/3\.56 avg place/);
+    assert.match(await recommended.innerText(),/63 games/);
     assert.deepEqual(requested.toSorted(),['DA_18_Ashe','DA_18_Caitlyn',...roster].sort());
 
     await pick('Deathblade');
-    assert.equal(await result.innerText(),'No S/A build for any champion in this comp uses Deathblade.');
-    assert.equal(await result.locator('*').count(),0);
+    assert.equal((await result.innerText()).trim(),'No matching build in this comp.');
+    await checkItemIcons(result.locator('.item-icon[title="Deathblade"]'));
     assert.equal(await dialog.locator('#reference-results').isVisible(),false);
     assert.equal(requested.length,roster.length+2);
     await dialog.getByRole('button',{name:'Back to champion builds',exact:true}).click();
     assert.equal(await dialog.locator('#reference-results').isVisible(),true);
+    await selectReferenceChampion(page,'Taric');
+    await checkTierGroups(dialog.locator('#reference-results'),['S','S','S','A','B','C','D']);
+    await checkItemIcons(dialog.locator('.reference-items .build-item'));
+    await close();
+    await page.getByRole('button',{name:'Pivot Bloodthirster for Taric',exact:true}).click();
+    await page.locator('#pivot-search').fill('Quicksilver');
+    const replacement = page.locator('.pivot-option').filter({has:page.getByRole('heading',{name:'Quicksilver',exact:true})});
+    assert.equal(await replacement.locator('.build-tier').innerText(),'B');
+    await replacement.getByRole('button',{name:'Plan instead',exact:true}).click();
+    await page.getByRole('button',{name:'Mark as built: Quicksilver',exact:true}).click();
+    await page.getByRole('button',{name:/^Restore Quicksilver for Taric/}).click();
+    assert.ok(await page.getByRole('button',{name:'Mark as built: Quicksilver',exact:true}).isVisible());
+    await page.getByRole('button',{name:'Record received item',exact:true}).click();
+    const gloves = page.locator('[data-receive-item="ThiefsGloves"]');
+    assert.match(await gloves.innerText(),/Add as completed/);
+    await gloves.click();
+    const unassigned = page.getByRole('group',{name:'Unassigned completed items',exact:true});
+    const tile = unassigned.locator('[data-owned-item="ThiefsGloves"]');
+    await checkItemIcons(tile);
+    assert.equal(await tile.innerText(),'1');
+    await page.getByRole('button',{name:/Undo/}).click();
+    assert.equal(await unassigned.isVisible(),false);
     await page.close();
     assert.deepEqual(errors,[]);
-    console.log(`${width} × 844 · Red Buff holder, exact no-match, roster requests, and automatic goal passed · zero console errors`);
+    console.log(`${width} × 844 · All five tiers, S/A threshold, Red Buff holders, and item tooltips passed · zero console errors`);
   }
 }
 
@@ -810,6 +846,8 @@ async function replayLive() {
     assert.equal(plan.activeComp.code,teamCode);
     assert.equal(plan.activeComp.patch,patch);
     assert.ok(plan.queue.length>0);
+    await checkOwnedItemsBoard(page,width);
+    console.log(`${width} × 844 · Mark as built, Restore, and owned items board passed with live sources`);
     await checkNextItemBadge(page,plan);
     if (renekton) {
       const pick = await checkBoardTransformVeto(page);
@@ -826,9 +864,10 @@ async function replayLive() {
       assert.ok(date.endsWith(`Patch ${patch}`),date);
       const tiers = await page.locator('#reference-results .build-tier').allTextContents();
       assert.equal(tiers.length,count);
-      assert.ok(tiers.every(tier=>tier==='S'||tier==='A'));
+      await checkTierGroups(page.locator('#reference-results'),tiers);
+      assert.ok(tiers.includes('B'),'Expected at least one live B-tier Ahri build');
       await checkUnitPageLinks(page,'Ahri','https://www.metatft.com/units/19_Ahri?set=TFTSet19');
-      console.log(`${width} × 844 · Ahri · ${count} live S/A builds · Patch ${patch} · MetaTFT link replay passed`);
+      console.log(`${width} × 844 · Ahri · ${count} live builds · Patch ${patch} · MetaTFT link replay passed`);
     }
     const taric = champions.find(unit=>unit.name==='Taric');
     if (set===19 && taric) {
@@ -875,11 +914,11 @@ async function replayLive() {
 try {
   await replayCompIcons();
   await replayAnchorInventory();
+  await replayBestHolder();
   if (process.argv.includes('--live')) await replayLive();
   else {
     await replayInlinePivotLink();
     await replayEmptyChampionBuilds();
-    await replayBestHolder();
     await replayFixtures();
     await replayAugmentFixtures();
   }

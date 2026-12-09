@@ -3,18 +3,10 @@
 const {readFileSync, readdirSync, writeFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {gzipSync} = require('node:zlib');
-const {files, decodeMetaSnapshot} = require('./src/snapshots');
+const {files} = require('./src/snapshots');
 
 const read = path => readFileSync(join(__dirname, path), 'utf8');
 const fallback = Object.fromEntries(files.map(([key, path]) => [key, JSON.parse(read(path))]));
-
-// Reference and pivot flows only read S/A. The hosted dataset keeps all
-// source rows, including the unfiltered placement and frequency statistics.
-fallback.meta = decodeMetaSnapshot(fallback.meta);
-fallback.meta.units = fallback.meta.units.map(unit => ({
-  ...unit,
-  builds: unit.builds.filter(build => build.tier === 'S' || build.tier === 'A')
-}));
 
 const embedded = gzipSync(JSON.stringify(fallback)).toString('base64');
 

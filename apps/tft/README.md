@@ -8,7 +8,7 @@ and checks live data again.
 ## Run locally
 
 Open `carousel-companion.html` directly in a browser. This version includes the
-Set 18 Academy guides, item recipes, thumbnails, and S/A MetaTFT builds in a
+Set 18 Academy guides, item recipes, thumbnails, and MetaTFT builds in a
 compressed fallback. When the
 page is served over HTTP(S), it can also read the full snapshots next to it in
 `data/`. The Gaming Hub build publishes the page and snapshots under `/tft/`.
@@ -46,7 +46,8 @@ opened directly. The original 8,133,298-byte seed was verified against SHA-256
 - MetaTFT builds use ranked queue, current patch, the last three days and
   Platinum+ ranks. Recommendations and pivots use builds fetched for the
   verified set and patch. The saved MetaTFT snapshot is from patch 18.3 and
-  stays available as reference. S/A labels are relative to each champion.
+  stays available as reference. Build tiers are relative to each champion.
+  S/A builds meet the recommended threshold. B, C and D are shown for reference.
   The hosted file preserves all 15,550 rows, encoded by its `buildColumns`
   and `itemIds` fields.
 - Carousel priority uses queue shortages, crafting value, and the loot-history

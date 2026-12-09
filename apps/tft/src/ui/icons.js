@@ -43,6 +43,11 @@ const IconUI = {
     return `<img class="champ-icon ${cls}" src="${esc(src)}" alt="" width="28" height="28">`;
   },
   itemLabel(id){return `<span class="inline-entity">${icon(id)}<span>${esc(byId[id].name)}</span></span>`;},
+  itemIcon(id){const name=esc(byId[id].name);return `<span class="item-icon" role="img" aria-label="${name}" title="${name}">${icon(id)}</span>`;},
+  tierBadge(tier){
+    const label=`${tier} tier · ${MetaBuilds.isRecommendedTier(tier)?'Recommended':'Below threshold'}`;
+    return `<b class="build-tier tier-${tier}" aria-label="${label}" title="${label}">${tier}</b>`;
+  },
   championLabel(name,apiName=name){return `<span class="inline-entity">${this.champion(apiName)}<span>${esc(name)}</span></span>`;},
   comp(guide){
     const border=compBorders.get(guide.style)||'#c0c0c0';
@@ -62,7 +67,7 @@ const IconUI = {
     return `<span class="comp-icon" style="--comp-border:${border}" aria-hidden="true">${this.champion(guide.mainChampion?.apiName||guide.title,'comp-portrait')}${compSticker(guide.sticker)}${secondary.length?`<span class="comp-secondaries">${secondary.join('')}</span>`:''}</span>`;
   },
   compLabel(guide){return `<span class="inline-entity">${this.comp(guide)}<span>${esc(guide.title)}</span></span>`;},
-  picker(select,kind,label,noMatch=()=> 'No matches'){
+  picker(select,kind,label,noMatch=()=> 'No matches',{iconsOnly=false}={}){
     select.hidden=true;select.setAttribute('aria-hidden','true');select.tabIndex=-1;
     const wrap=document.createElement('div');wrap.className='icon-select';
     const trigger=document.createElement('button');trigger.type='button';trigger.id=select.id+'-trigger';trigger.className='icon-select-trigger';trigger.setAttribute('aria-label',label);trigger.setAttribute('aria-expanded','false');
@@ -73,10 +78,11 @@ const IconUI = {
     const picture=value=>!value?'<span class="any-icon" aria-hidden="true">✦</span>':kind==='champion'?IconUI.champion(value):kind==='augment'?augmentIcon(value):byId[value]?icon(value):'';
     const close=()=>{pop.hidden=true;trigger.setAttribute('aria-expanded','false');};
     const searchable=text=>kind==='augment'?Academy.normalizeName(text):text.toLowerCase();
+    const caption=o=>iconsOnly&&o.value?'':`<span>${esc(o.textContent)}</span>`;
     const draw=()=>{const q=searchable(search.value);list.innerHTML=[...select.querySelectorAll('option')].filter(o=>
-      (kind!=='augment'||!o.value.startsWith('reference:')||q)&&searchable(o.textContent).includes(q)).map(o=>`<button type="button" data-option-value="${esc(o.value)}" class="icon-select-option" aria-pressed="${o.value===select.value}">${picture(o.value)}<span>${esc(o.textContent)}</span>${o.value===select.value?'<b>✓</b>':''}</button>`).join('')||'<span class="picker-no-match" role="status">'+esc(noMatch(search.value))+'</span>';};
+      (kind!=='augment'||!o.value.startsWith('reference:')||q)&&searchable(o.textContent).includes(q)).map(o=>`<button type="button" data-option-value="${esc(o.value)}" class="icon-select-option" aria-pressed="${o.value===select.value}"${iconsOnly?` aria-label="${esc(o.textContent)}" title="${esc(o.textContent)}"`:''}>${picture(o.value)}${caption(o)}${o.value===select.value?'<b>✓</b>':''}</button>`).join('')||'<span class="picker-no-match" role="status">'+esc(noMatch(search.value))+'</span>';};
     const open=()=>{search.value='';draw();pop.hidden=false;trigger.setAttribute('aria-expanded','true');search.focus();};
-    const refresh=()=>{const o=[...select.querySelectorAll('option')].find(o=>o.value===select.value)||select.querySelector('option');trigger.innerHTML=picture(o?.value||'')+'<span>'+esc(o?.textContent||'Choose')+'</span><span class="picker-chevron">⌄</span>';if(!pop.hidden)draw();};
+    const refresh=()=>{const o=[...select.querySelectorAll('option')].find(o=>o.value===select.value)||select.querySelector('option');trigger.innerHTML=picture(o?.value||'')+(o?caption(o):'<span>Choose</span>')+'<span class="picker-chevron">⌄</span>';if(iconsOnly){trigger.title=o?.textContent||label;trigger.setAttribute('aria-label',o?.value?`${label}: ${o.textContent}`:label);}if(!pop.hidden)draw();};
     trigger.addEventListener('click',()=>pop.hidden?open():close());
     trigger.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();open();}});
     search.addEventListener('input',draw);

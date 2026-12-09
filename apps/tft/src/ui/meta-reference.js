@@ -2,7 +2,7 @@
 (() => {
   const makeDialog=(id,html)=>{const d=document.createElement('dialog');d.id=id;d.innerHTML=html;document.body.append(d);return d;};
   const reference=makeDialog('meta-reference',`
-    <div class="modal-heading"><h2 id="reference-title">MetaTFT · S/A item builds</h2><button data-close="meta-reference" aria-label="Close builds">×</button></div>
+    <div class="modal-heading"><h2 id="reference-title">MetaTFT item builds</h2><button data-close="meta-reference" aria-label="Close builds">×</button></div>
     <button type="button" id="reference-holder-mode" aria-controls="reference-holder-view">Best holder for this item</button>
     <div id="reference-champion-view" class="reference-view">
       <div class="reference-controls"><label>Champion <select id="reference-champion"></select></label><label>Containing item <select id="reference-item"><option value="">Any item</option></select></label></div>
@@ -27,8 +27,16 @@
   const title=document.getElementById('reference-title');
   const holderMode=document.getElementById('reference-holder-mode'),holderView=document.getElementById('reference-holder-view');
   const holderSelect=document.getElementById('reference-holder-item'),holderControl=document.getElementById('reference-holder-picker');
-  const holderResult=document.getElementById('reference-holder-result'),holderPicker=IconUI.picker(holderSelect,'item','Item');
+  const holderResult=document.getElementById('reference-holder-result'),holderPicker=IconUI.picker(holderSelect,'item','Item',undefined,{iconsOnly:true});
   let holderSnapshot;
+  function tierGroups(builds,getTier,renderRow){
+    return builds.map((row,index)=>{
+      const recommended=MetaBuilds.isRecommendedTier(getTier(row));
+      const start=index===0||recommended!==MetaBuilds.isRecommendedTier(getTier(builds[index-1]));
+      const heading=start?`<h3 class="build-threshold ${recommended?'recommended':'below-threshold'}">${recommended?'Recommended · S/A':'Below threshold · B–D'}</h3>`:'';
+      return heading+renderRow(row);
+    }).join('');
+  }
   function champions(){
     lastSnapshot=Academy.snapshot;
     const all=[...new Map(Academy.snapshot.champions.filter(c=>c.name).map(c=>[c.name,c])).values()].sort((a,b)=>a.name.localeCompare(b.name));
@@ -51,20 +59,20 @@
     });
     document.getElementById('reference-date').textContent=MetaBuilds.isCurrentSet(data)?`${filtered.length} builds · ${data.rankFilter==='ALL'?'All ranks':'Platinum+'} · Patch ${data.patch||'?'}${current?'':' · saved data'}`:'No rankings available for this champion in the loaded set.';
     const connection=MetaBuilds.connection(selected);
-    if(holderView.hidden)title.innerHTML=IconUI.champion(selected)+'<span>'+esc(selected)+' <small>MetaTFT · S/A builds</small></span>';
+    if(holderView.hidden)title.innerHTML=IconUI.champion(selected)+'<span>'+esc(selected)+' <small>MetaTFT item builds</small></span>';
     document.getElementById('reference-data-summary').textContent=`${filtered.length} builds · ${connection.source}${data&&!current?' · saved data':''}${connection.error?' · refresh unavailable':''}`;
     document.getElementById('reference-owned').innerHTML=equipped.length?'<span>Equipped</span>'+equipped.map(id=>`<span class="equipped-chip" title="${esc(byId[id].name)}">${icon(id)}<b>✓</b></span>`).join(''):'<span>No completed items assigned to this champion</span>';
     document.getElementById('reference-pivot').disabled=!current||noBuildsRecorded;
     document.getElementById('reference-clear').disabled=!itemFilter;
-    document.getElementById('reference-results').innerHTML=filtered.map(b=>{
+    document.getElementById('reference-results').innerHTML=tierGroups(filtered,b=>b.tier,b=>{
       const copies=[...equipped];
       const cells=b.ids.map(id=>{const at=copies.findIndex(x=>Academy.itemMatches(id,x)),owned=at>=0;if(owned)copies.splice(at,1);
-        return `<button class="build-item ${owned?'equipped':''} ${itemFilter===id?'filter-selected':''}" data-reference-filter="${esc(id)}" title="${esc(byId[id].name)}${owned?' · completed on '+esc(selected):' · not completed on '+esc(selected)} · click to filter" aria-label="${esc(byId[id].name)}${owned?', completed on '+esc(selected):', not completed on '+esc(selected)}. Filter builds containing this item">${icon(id)}${owned?'<b class="equipped-check">✓</b>':''}<span class="build-item-name">${esc(byId[id].name)}</span></button>`;
+        return `<button class="build-item ${owned?'equipped':''} ${itemFilter===id?'filter-selected':''}" data-reference-filter="${esc(id)}" title="${esc(byId[id].name)}${owned?' · completed on '+esc(selected):' · not completed on '+esc(selected)} · click to filter" aria-label="${esc(byId[id].name)}${owned?', completed on '+esc(selected):', not completed on '+esc(selected)}. Filter builds containing this item">${icon(id)}${owned?'<b class="equipped-check">✓</b>':''}</button>`;
       }).join('');
-      return `<article class="reference-build"><div class="reference-items">${cells}</div><b class="build-tier tier-${b.tier}">${b.tier}</b><span class="build-average">${Number(b.avg).toFixed(2)}</span><span class="build-games">${Number(b.games).toLocaleString()}</span></article>`;
-    }).join('')||(noBuildsRecorded
-      ?`<div class="reference-empty">No S/A builds recorded for ${esc(selected)} on MetaTFT yet this patch.</div>`
-      :'<div class="reference-empty">No matching S/A builds.<br>Clear the item filter or turn off “Match completed items”. The live page may have newer data.</div>');
+      return `<article class="reference-build"><div class="reference-items">${cells}</div>${IconUI.tierBadge(b.tier)}<span class="build-average">${Number(b.avg).toFixed(2)}</span><span class="build-games">${Number(b.games).toLocaleString()}</span></article>`;
+    })||(noBuildsRecorded
+      ?`<div class="reference-empty">No builds recorded for ${esc(selected)} on MetaTFT yet this patch.</div>`
+      :'<div class="reference-empty">No matching builds.<br>Clear the item filter or turn off “Match completed items”. The live page may have newer data.</div>');
     document.getElementById('reference-site').innerHTML=IconUI.champion(selected)+'<span>MetaTFT page ↗</span>';
   }
 
@@ -84,19 +92,20 @@
     if(!Academy.live||guide.set!==Academy.snapshot.set||!roster.length||missing.length){
       holderResult.textContent='Live MetaTFT builds are unavailable for this comp.';return;
     }
-    const match=MetaBuilds.bestHolder(roster,item);
-    if(!match){holderResult.textContent=`No S/A build for any champion in this comp uses ${byId[item].name}.`;return;}
-    const {unit,build}=match;
-    const items=build.ids.map(id=>`<span role="img" aria-label="${esc(byId[id].name)}" title="${esc(byId[id].name)}">${icon(id)}</span>`).join('');
-    holderResult.innerHTML=`<article class="holder-build">
+    const matches=MetaBuilds.holderBuilds(roster,item);
+    if(!matches.length){
+      holderResult.innerHTML=`${IconUI.itemIcon(item)} No matching build in this comp.`;
+      return;
+    }
+    holderResult.innerHTML=tierGroups(matches,({build})=>build.tier,({unit,build})=>`<article class="holder-build">
       <strong>${IconUI.championLabel(MetaBuilds.champion(unit).name,unit)}</strong>
       <div class="holder-build-details">
-        <div class="holder-build-items">${items}</div>
-        <span class="holder-build-tier"><b class="build-tier tier-${build.tier}">${build.tier}</b> tier</span>
+        <div class="holder-build-items">${build.ids.map(IconUI.itemIcon).join('')}</div>
+        ${IconUI.tierBadge(build.tier)}
         <span>${build.avg.toFixed(2)} avg place</span>
         <span>${build.games.toLocaleString()} games</span>
       </div>
-    </article>`;
+    </article>`);
   }
   function refreshHolder(){
     if(holderSnapshot!==Academy.snapshot){
@@ -119,7 +128,7 @@
     holderMode.textContent=show?'Back to champion builds':'Best holder for this item';
     if(show){
       champPicker.close();itemPicker.close();
-      title.textContent='MetaTFT · S/A item builds';
+      title.textContent='MetaTFT best holders';
       refreshHolder();
     }else{
       holderPicker.close();
@@ -160,7 +169,7 @@
     oldRender();
     for(const card of document.querySelectorAll('#queue .qcard')){
       const q=state.queue.find(q=>q.uid===card.dataset.queueUid),owner=card.querySelector('.item-owner');if(!q?.champion||!owner)continue;
-      const b=document.createElement('button');b.className='queue-champion';b.dataset.championBuilds=q.champion;b.innerHTML=owner.innerHTML;b.setAttribute('aria-label',q.champion+' S/A builds');b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');owner.replaceChildren(b);
+      const b=document.createElement('button');b.className='queue-champion';b.dataset.championBuilds=q.champion;b.innerHTML=owner.innerHTML;b.setAttribute('aria-label',q.champion+' item builds');b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');owner.replaceChildren(b);
     }
     if(reference.open){
       if(lastSnapshot!==Academy.snapshot)champions();
