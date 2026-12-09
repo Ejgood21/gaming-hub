@@ -45,6 +45,56 @@ test('Academy comp icon data survives a live refresh and cleaning a saved plan',
   assert.equal(legacy.augmentIconId,'');
 });
 
+test('a taken hero augment locks its active guide even when the rival has higher fit', () => {
+  const {Academy, CompFinder, AugmentAdvisor, OfflineTracker} = model();
+  const hero = {apiName:'DA_Renekton19_HeroAugment', name:'Lifeguard on Duty', stages:['2-1']};
+  const active = {...guide('Ahri Morgana'), mainAugment:{apiName:hero.apiName}};
+  const rival = {...guide('Caitlyn Hunters'), tier:'S'};
+  Academy.useSnapshot({...academy, guides:[active, rival], augments:[...academy.augments, hero]});
+  const input = plan({
+    activeComp:{id:active.id, title:active.title, guide:Academy.cleanGuide(active)},
+    currentUnits:rival.finalComp.map(unit=>({...unit, stars:3})),
+    queue:Academy.build(rival).entries.map((entry, index)=>({...entry, uid:String(index), done:true})),
+    augmentOffers:{...AugmentAdvisor.newOffers(0), ids:[hero.apiName,'','']}
+  });
+  assert.equal(CompFinder.alternative(input).guide.id, rival.id);
+  assert.equal(AugmentAdvisor.record(input, 0), true);
+  const [best, locked] = CompFinder.ranked(input);
+  assert.equal(best.guide.id, rival.id);
+  assert.ok(best.fitScore > locked.fitScore);
+  assert.equal(CompFinder.alternative(input), undefined);
+  assert.equal(CompFinder.anchorLock(input), hero.name);
+
+  const saved = OfflineTracker.cleanState(input);
+  Academy.useSnapshot(academy);
+  assert.equal(CompFinder.anchorLock(saved), hero.name);
+  assert.equal(CompFinder.anchorLock({...saved, firstAugment:'', chosenAugments:['',hero.apiName,'']}), hero.name);
+  assert.equal(CompFinder.anchorLock({...saved, firstAugment:'', chosenAugments:['','','']}), undefined);
+  assert.equal(CompFinder.anchorLock({...saved, activeComp:{guide:{...active,mainAugment:null,augments:[hero]}}}), undefined);
+  assert.equal(CompFinder.anchorLock({...saved, firstAugment:'DA_PortableForge', activeComp:{guide:guide('Yi Rengar')}}), undefined);
+});
+
+test('visible inventory uses current loose stock and recorded equipment', () => {
+  const {Tracker, LootTracker, byId} = model();
+  const stoneplate = queue('GargoyleStoneplate', {champion:'Zac'});
+  const received = queue('GargoyleStoneplate', {done:true, champion:'Taric'});
+  const unassigned = queue('Crownguard', {done:true, champion:''});
+  const input = plan({owned:{ChainVest:2, NegatronCloak:1}, queue:[stoneplate, received, unassigned]});
+  assert.deepEqual(Tracker.visibleInventory(input), {
+    loose:[['ChainVest',2],['NegatronCloak',1]], equipped:[['GargoyleStoneplate',1]]
+  });
+
+  assert.equal(Tracker.complete(input, stoneplate, byId.GargoyleStoneplate), true);
+  assert.deepEqual(Tracker.visibleInventory(input), {loose:[['ChainVest',1]], equipped:[['GargoyleStoneplate',2]]});
+  LootTracker.remove(input, 'ChainVest');
+  LootTracker.gain(input, 'GiantsBelt', 'other');
+  assert.deepEqual(Tracker.visibleInventory(input), {loose:[['GiantsBelt',1]], equipped:[['GargoyleStoneplate',2]]});
+  Tracker.restore(input, stoneplate);
+  assert.deepEqual(Tracker.visibleInventory(input), {
+    loose:[['ChainVest',1],['NegatronCloak',1],['GiantsBelt',1]], equipped:[['GargoyleStoneplate',1]]
+  });
+});
+
 test('A1: the finder shows current tiers before any items, augments or champions are recorded', () => {
   const {CompFinder} = model();
   assert.deepEqual(Object.fromEntries(['S','A','B','C','X'].map(tier =>

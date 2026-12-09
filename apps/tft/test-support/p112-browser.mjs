@@ -210,19 +210,19 @@ export async function checkRecordReceived(page) {
   const needs = await carousel();
 
   await record();
-  await receive.waitFor();
+  await receive.waitFor({state:'attached'});
   assert.equal(await page.locator('#toast').textContent(),'Received Crownguard; loose components kept.');
   assert.ok(await fit()>before);
   assert.notDeepEqual(await carousel(),needs);
   await undo.click();
   await rod.click();
   await record();
-  await receive.waitFor();
+  await receive.waitFor({state:'attached'});
   assert.equal((await saved(page)).owned.NeedlesslyLargeRod,1);
   await undo.click();
   await vest.click();
   await record();
-  await receive.waitFor();
+  await receive.waitFor({state:'attached'});
   assert.equal(await page.locator('#toast').textContent(),'Received Crownguard; loose components kept.');
   const plan = await saved(page);
   assert.equal(plan.owned.NeedlesslyLargeRod,1);
@@ -360,7 +360,7 @@ export async function checkCompFlipAndGrants(page) {
     assert.equal(count(after),previousCount+1);
     assert.deepEqual(after.owned,before.owned);
     assert.equal(await page.locator('#toast').textContent(),`Augment recorded. Added ${name}.`);
-    await page.locator(`#completed .completeitem[aria-label^="${name}"]`).first().waitFor();
+    await page.locator(`#completed .completeitem[aria-label^="${name}"]`).first().waitFor({state:'attached'});
     await page.locator('#undo').click();
     const restored = await saved(page);
     assert.deepEqual(restored.queue,before.queue);

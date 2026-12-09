@@ -17,6 +17,13 @@ module.exports = function createCompFinder(model) {
     primaryEmblemCap,
     flexEmblemCap,
     heldAugments(plan){return [...new Set([plan.firstAugment||plan.chosenAugments?.[0],...(plan.chosenAugments||[]).slice(1,3)].filter(Boolean))];},
+    anchorLock(plan){
+      const featured = Academy.guide(plan)?.mainAugment;
+      // Academy uses the HeroAugment token for champion-specific augments.
+      if (!featured || featured.disabled || !/(?:^|_)HeroAugment(?:_|$)/i.test(featured.apiName)) return;
+      if (!this.heldAugments(plan).includes(featured.apiName)) return;
+      return this.augment(featured.apiName)?.name || featured.name || 'your hero augment';
+    },
     augmentOptions(round, {uniqueNames = false} = {}){
       const order = a => a.stages?.includes(round) ? 0 : a.stages?.length ? 1 : 2;
       const displayText = text => text.replace(/\s+/g,' ').trim();
@@ -273,7 +280,7 @@ module.exports = function createCompFinder(model) {
     },
     alternative(plan){
       const activeId=plan.activeComp?.id||plan.activeComp?.guide?.id;
-      if(!activeId||!this.fitInputs(plan).length)return;
+      if(!activeId||this.anchorLock(plan)||!this.fitInputs(plan).length)return;
       const rows=this.ranked(plan);
       const best=rows[0];
       if(!best||best.guide.id===activeId||best.blocked||(!best.unlocked&&best.fitScore<=0))return;

@@ -1,12 +1,22 @@
 'use strict';
 
-module.exports = function createTracker({LootTracker}) {
+module.exports = function createTracker({LootTracker, componentOrder}) {
   const recipeCounts=item=>item.recipe.reduce((counts,id)=>(counts[id]=(counts[id]||0)+1,counts),{});
   const canCraft=(owned,item)=>item.recipe.length===2&&
     Object.entries(recipeCounts(item)).every(([id,count])=>(owned[id]||0)>=count);
   return {
     recipeCounts,
     canCraft,
+    visibleInventory(state) {
+      // Crafting has already consumed its ingredients from the loose pool.
+      const loose = componentOrder.filter(id => state.owned[id] > 0)
+        .map(id => [id, state.owned[id]]);
+      const equipped = new Map();
+      for (const {item, done, champion} of state.queue) {
+        if (done && champion) equipped.set(item, (equipped.get(item) || 0) + 1);
+      }
+      return {loose, equipped: [...equipped]};
+    },
     allocate(state, items) {
       const remaining = {...state.owned};
       const needs = {};

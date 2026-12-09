@@ -164,9 +164,11 @@
     compFit.innerHTML=tier?academyTierBadges(guide,tier):'';
     if(fit?.selectable)compFit.dataset.fitScore=fit.fitScore;
     else delete compFit.dataset.fitScore;
-    const alternative=CompFinder.alternative(state)?.guide;
-    alternativeTitle.textContent=alternative?'A better fit for your game':'No better fit yet';
-    alternativeStatus.textContent=alternative?'':!Academy.isCurrent()
+    const lock=CompFinder.anchorLock(state);
+    const alternative=lock?null:CompFinder.alternative(state)?.guide;
+    alternativeTitle.textContent=lock?'Locked in by '+lock:alternative?'A better fit for your game':'No better fit yet';
+    alternativeStatus.hidden=!!lock||!!alternative;
+    alternativeStatus.textContent=lock||alternative?'':!Academy.isCurrent()
       ?'Refresh live data to compare your plan with other comps.'
       :tierOnly?'Record items or augments to compare builds.':'Record more items or augments to check again.';
     alternativeButton.hidden=!alternative;

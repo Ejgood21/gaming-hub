@@ -11,7 +11,7 @@ const btn=(action,id,label,text,cls='',disabled=false)=>`<button data-action="${
 const componentRail=`<aside class="component-rail panel" aria-label="Component bench">
   <div class="component-heading"><h2>Components</h2></div>
   <button id="component-toggle" type="button" aria-expanded="false" aria-controls="bench">
-    <strong>Components</strong><span id="component-stock"></span><span class="component-chevron" aria-hidden="true">⌃</span>
+    <strong>Components</strong><span class="component-chevron" aria-hidden="true">⌃</span>
   </button>
   <div id="bench" class="benchgrid"></div>
 </aside>`;
@@ -55,11 +55,6 @@ function render(){
  document.getElementById('shopping').innerHTML=needs.map(({id,count,items})=>`<div class="need ${state.pins.includes(id)?'pinned':''}"><div class="needtop">${icon(id)}<div class="needname">${esc(byId[id].name)}<small title="${esc(items.join(', '))}">For ${esc(items[0])}${items.length>1?` +${items.length-1}`:''}</small></div><span class="needed" aria-label="${count} needed">×${count}</span></div><div class="needactions"><button class="pin ${state.pins.includes(id)?'active':''}" data-action="pin" data-id="${id}" data-focus="pin-${id}" aria-label="Prioritize ${esc(byId[id].name)}" aria-pressed="${state.pins.includes(id)}">${state.pins.includes(id)?'★':'☆'}</button>${btn('gain',id,`Got one ${byId[id].name} from carousel`,'+ Got one','got')}</div></div>`).join('')||`<div class="shopempty" style="grid-column:1/-1"><b>${a.rows.some(q=>byId[q.item].special)?'No components left to chase.':a.rows.length?'You have the ingredients.':done.length?'All planned items made.':'Your shopping list starts here.'}</b>${a.rows.length?'Check off your items as you make them.':'Add a build to see which components to collect.'}</div>`;
  document.getElementById('bench').innerHTML=components.map(c=>`<div class="benchitem ${(state.owned[c.id]||0)?'has':''}">${icon(c.id)}<strong>${esc(c.name)}</strong><div class="counter">${btn('lose',c.id,`Remove one ${c.name}`,'−','',!(state.owned[c.id]>0))}<output aria-label="${esc(c.name)} owned">${state.owned[c.id]||0}</output>${btn('gain',c.id,`Add one ${c.name}`,'+','',(state.owned[c.id]||0)>=99)}</div></div>`).join('');
  document.getElementById('undo').disabled=!history.length;
- const stock=components.filter(c=>state.owned[c.id]>0);
- document.getElementById('component-stock').innerHTML=stock.map(c=>{
-   const count=state.owned[c.id],label=esc(`${c.name}: ${count} in hand`);
-   return `<span class="component-stock-item" role="img" aria-label="${label}" title="${label}">${icon(c.id)}<b aria-hidden="true">${count}</b></span>`;
- }).join('')||'<span class="component-stock-empty">None in hand</span>';
  document.getElementById('storage-warning').innerHTML=storageOK?'':'<p class="storagewarn">This browser couldn’t save your tracker.</p>';
  document.getElementById('saved').textContent=storageOK?'Saved in this browser':'Session only · Changes may not survive closing this tab';
  if(focus) document.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
