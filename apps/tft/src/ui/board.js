@@ -3,6 +3,11 @@
   while(center.firstChild)queueColumn.append(center.firstChild);center.append(queueColumn);
   const overview=document.createElement('aside');overview.className='plan-overview';overview.setAttribute('aria-label','Academy build progress and advice');center.append(overview);
   overview.innerHTML='<section class="board-panel panel"><div class="board-heading"><h2 id="final-board-title">Final board</h2><span id="board-source-status" class="source-notice"></span><a id="board-source" target="_blank" rel="noopener noreferrer">Academy original ↗</a></div><div id="position-board"></div><div class="board-legend"><span>○ Planned</span><span>◐ Components ready</span><span>✓ Completed</span><span>↔ Changed</span></div><div id="board-extras"></div></section><details class="tips-panel panel"><summary>Academy tips</summary><div id="academy-tips"></div></details>';
+  const buildPanel=document.createElement('section');
+  buildPanel.className='board-panel academy-build panel';
+  buildPanel.setAttribute('aria-labelledby','academy-build-title');
+  buildPanel.hidden=true;
+  queueColumn.querySelector('.queuehead').before(buildPanel);
   const origin=document.createElement('div');origin.className='academy-order';origin.innerHTML='<button id="restore-academy" class="quiet">Reset to Academy plan</button>';overview.prepend(origin);origin.prepend(document.getElementById('academy-priority'));
   document.getElementById('restore-academy').addEventListener('click',()=>mutate(()=>PlanAdvisor.restoreAcademy(state),'Academy targets restored. Inventory kept.'));
   if(state.activeComp&&!state.activeComp.guide){const g=Academy.guide(state);if(g){state.activeComp.guide=Academy.cleanGuide(g);save();}}
@@ -17,13 +22,63 @@
     if(q)mutate(()=>{q.champion=name;},'Item holder updated.');assign.close();});
   document.addEventListener('click',e=>{const b=e.target.closest('[data-assign-holder]');if(b)openHolder(b.dataset.assignHolder);});
   const champion=(unit)=>Academy.snapshot.champions.find(c=>c.apiName===unit.apiName)||{cost:1,name:unit.apiName.replace(/^DA_/,'')};
+  const flexLevel=apiName=>/^TFT_Flex_Lv(\d+)$/.exec(apiName)?.[1];
+  let displayedGuide;
+  function renderBuildPanel(guide){
+    if(guide===displayedGuide)return;
+    displayedGuide=guide;
+    buildPanel.hidden=!guide;
+    if(!guide){buildPanel.innerHTML='';return;}
+
+    const {champions,items,augments}=Academy.snapshot;
+    const championNames=new Map(champions.map(unit=>[unit.apiName,unit.name]));
+    const itemNames=new Map(items.map(item=>[item.apiName,item.name]));
+    const augmentNames=new Map(augments.map(augment=>[augment.apiName,augment.name]));
+    const recommended=guide.augments.slice(0,8).map(({apiName})=>{
+      const name=esc(augmentNames.get(apiName)||apiName);
+      return `<li title="${name}"><span role="img" aria-label="${name}">${augmentIcon(apiName)}</span></li>`;
+    }).join('');
+    const typeOrder=guide.augmentTypes.map(type=>type[0].toUpperCase()+type.slice(1).toLowerCase()).join(' › ');
+    const itemIcon=apiName=>{
+      const id=Academy.itemMap.get(apiName);
+      if(id)return IconUI.itemIcon(id);
+      const name=esc(itemNames.get(apiName)||apiName);
+      const src='https://assets.tftacademy.com/items/'+encodeURIComponent(apiName)+'.webp';
+      return `<span class="item-icon" role="img" aria-label="${name}" title="${name}"><img class="icon" src="${esc(src)}" alt="" width="22" height="22" loading="lazy"></span>`;
+    };
+    const unitList=(id,label,units,showPredecessors=false)=>{
+      if(!units.length)return '';
+      const rows=units.map(unit=>{
+        const name=championNames.get(unit.apiName)||champion(unit).name;
+        const predecessors=showPredecessors?(unit.predecessors||[]).map(apiName=>{
+          const level=flexLevel(apiName);
+          return level?'Lv '+level:championNames.get(apiName)||apiName;
+        }):[];
+        return `<li>${predecessors.length?`<span class="academy-build-predecessors">${esc(predecessors.join(' / '))} →</span>`:''}<span class="academy-build-name">${esc(name)}</span>${unit.items.map(itemIcon).join('')}</li>`;
+      }).join('');
+      return `<section aria-labelledby="${id}"><h3 id="${id}">${label}</h3><ul class="academy-build-units" role="list">${rows}</ul></section>`;
+    };
+    const flexAlternates=[],altBuilds=[];
+    for(const unit of guide.altBuilds){
+      const builds=unit.predecessors?.some(flexLevel)?flexAlternates:altBuilds;
+      builds.push(unit);
+    }
+    buildPanel.innerHTML=`<h2 id="academy-build-title">Academy build</h2>
+      ${recommended?`<ol class="academy-build-augments" aria-label="Recommended augments" role="list">${recommended}</ol>`:''}
+      ${typeOrder?`<p class="academy-build-order" title="Augment type order">${esc(typeOrder)}</p>`:''}
+      ${unitList('academy-build-early','Early units',guide.earlyComp)}
+      ${unitList('academy-build-flex','Flex units',[...guide.levelUpUnits,...guide.maxCap,...flexAlternates],true)}
+      ${unitList('academy-build-alt','Alt builds',altBuilds)}`;
+  }
   function renderBoard(){
+    const liveGuide=Academy.currentGuide(state);
+    renderBuildPanel(liveGuide);
     const guide=Academy.guide(state);overview.hidden=!guide;origin.hidden=!guide;if(!guide)return;
     const activePatch=state.activeComp?.patch;
-    const current=Academy.live&&activePatch===Academy.snapshot.patch&&Academy.currentGuide(state);
+    const current=Academy.live&&activePatch===Academy.snapshot.patch&&liveGuide;
     document.getElementById('board-source-status').textContent=current?'':`Saved plan${activePatch?' · Patch '+activePatch:''}`;
-    document.getElementById('restore-academy').disabled=!Academy.currentGuide(state);
-    const source=document.getElementById('board-source'),sourceGuide=Academy.currentGuide(state)||guide;
+    document.getElementById('restore-academy').disabled=!liveGuide;
+    const source=document.getElementById('board-source'),sourceGuide=liveGuide||guide;
     document.getElementById('final-board-title').innerHTML=IconUI.comp(sourceGuide)+'Final board';
     source.href='https://tftacademy.com/tierlist/comps'+(sourceGuide.compSlug?'/'+encodeURIComponent(sourceGuide.compSlug):'');
     source.setAttribute('aria-label','View original '+guide.title+' guide on TFT Academy (opens in a new tab)');

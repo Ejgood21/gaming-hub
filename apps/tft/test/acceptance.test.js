@@ -45,6 +45,35 @@ test('Academy comp icon data survives a live refresh and cleaning a saved plan',
   assert.equal(legacy.augmentIconId,'');
 });
 
+test('Academy build data preserves augment order and flex predecessors through refresh and save', async () => {
+  const {Academy, MetaBuilds, OfflineTracker} = model();
+  const early = {apiName:'DA_18_Caitlyn', items:['DA_LastWhisper'], stars:2};
+  const levelUp = {apiName:'DA_18_Ahri', items:['DA_JeweledGauntlet'], predecessors:['TFT_Flex_Lv9']};
+  const flexAlt = {...early,predecessors:['TFT_Flex_Lv10']};
+  const swap = {...levelUp,predecessors:[early.apiName]};
+  const featured = {
+    ...guide('Ahri Morgana'), earlyComp:[early], levelUpUnits:[levelUp], altBuilds:[flexAlt], maxCap:[swap],
+    augments:academy.augments.slice(0,8).map(({apiName})=>({apiName})),
+    augmentTypes:['ITEMS','ECON','COMBAT']
+  };
+  const result = await refreshLiveData({Academy,MetaBuilds},{
+    fetchJSON:liveFixture({guides:[featured],allowOtherUnits:true})
+  });
+  assert.equal(result.updated,true);
+  const normalized = Academy.snapshot.guides[0];
+  const saved = OfflineTracker.cleanState(plan({activeComp:{title:featured.title,guide:normalized}}));
+  for (const active of [normalized,saved.activeComp.guide]) {
+    assert.deepEqual(active.augments,featured.augments);
+    assert.deepEqual(active.augmentTypes,featured.augmentTypes);
+    for (const key of ['earlyComp','levelUpUnits','altBuilds','maxCap']) {
+      const entry = featured[key][0];
+      assert.deepEqual(active[key],[{...entry,boardIndex:null,stars:entry.stars||1}]);
+    }
+  }
+  const legacy = Academy.cleanGuide(guide('Ahri Morgana'));
+  for (const key of ['augmentTypes','levelUpUnits','maxCap']) assert.deepEqual(legacy[key],[]);
+});
+
 test('a taken hero augment locks its active guide even when the rival has higher fit', () => {
   const {Academy, CompFinder, AugmentAdvisor, OfflineTracker} = model();
   const hero = {apiName:'DA_Renekton19_HeroAugment', name:'Lifeguard on Duty', stages:['2-1']};
