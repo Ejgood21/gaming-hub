@@ -700,7 +700,12 @@ async function replayCompIcons() {
     ...(n===0?{
       mainAugment:{apiName:darkRitual,disabled:true},
       mainItem:{apiName:'DA_18_EmblemLunar'}
-    }:n===1?{mainAugment:{apiName:darkRitual}}:{})
+    }:n===1?{mainAugment:{apiName:darkRitual}}:{}),
+    ...(guide.title==='Ahri Morgana'?{
+      augmentTypes:['ITEMS','ECON','COMBAT'],
+      levelUpUnits:[{apiName:'DA_18_Caitlyn',items:['DA_LastWhisper'],predecessors:['TFT_Flex_Lv9']}],
+      altBuilds:[...guide.altBuilds,{apiName:'DA_18_Morgana',items:['DA_JeweledGauntlet'],predecessors:['TFT_Flex_Lv10']}]
+    }:{})
   }));
   const guide = guides.find(g=>g.title==='Ahri Morgana');
   for (const width of [390,1440]) {
@@ -716,13 +721,66 @@ async function replayCompIcons() {
     await page.locator('[data-owned-quick="GuinsoosRageblade"]').click();
     await page.getByRole('button',{name:'Choose Ahri Morgana',exact:true}).click();
     await checkSelectedCompIcon(page,guide,academy);
+    await checkAcademyBuildPanel(page,guide,academy);
     await checkPivotCompIcon(page,guides,academy);
     await page.getByRole('button',{name:'Explore builds',exact:true}).click();
     await checkListedCompIcons(page,guides,academy);
+    await page.getByRole('button',{name:'Back to plan',exact:true}).click();
+    await page.route('https://tftacademy.com/api/tierlist/comps',route=>route.fulfill({
+      headers:{'Access-Control-Allow-Origin':'*'},json:{guides:[]}
+    }));
+    await page.getByRole('button',{name:'Refresh live data',exact:true}).click();
+    await page.locator('#academy-status').getByText(/^Saved · Patch /).waitFor();
+    assert.equal(await page.getByRole('region',{name:'Academy build',exact:true}).count(),0);
+    assert.equal(await page.locator('.academy-build img').count(),0);
     await page.close();
     assert.deepEqual(errors,[]);
-    console.log(`${width} × 844 · comp icon fixture · styles, silver fallback, stickers, secondaries, pivot, and Final board passed · zero console errors`);
+    console.log(`${width} × 844 · comp icons, selected build panel, flex-tagged alternate, and stale refresh passed · zero console errors`);
   }
+}
+
+async function checkAcademyBuildPanel(page, guide, {champions,items,augments}) {
+  const panel = page.getByRole('region',{name:'Academy build',exact:true});
+  await panel.scrollIntoViewIfNeeded();
+  const icons = panel.locator('.academy-build-augments li');
+  const names = new Map(augments.map(augment=>[augment.apiName,augment.name]));
+  assert.equal(guide.augments.length,8);
+  assert.deepEqual(await icons.evaluateAll(rows=>rows.map(row=>row.title)),guide.augments.map(augment=>names.get(augment.apiName)));
+  assert.equal(await icons.locator('img.augment-icon').count(),8);
+  assert.equal(await panel.locator('.academy-build-order').innerText(),
+    guide.augmentTypes.map(type=>type[0]+type.slice(1).toLowerCase()).join(' › '));
+
+  const championNames = new Map(champions.map(unit=>[unit.apiName,unit.name]));
+  const itemNames = new Map(items.map(item=>[item.apiName,item.name]));
+  const flex = unit => unit.predecessors?.some(apiName=>apiName.startsWith('TFT_Flex_Lv'));
+  const sections = [
+    ['Early units',guide.earlyComp],
+    ['Flex units',[...(guide.levelUpUnits||[]),...(guide.maxCap||[]),...guide.altBuilds.filter(flex)]],
+    ['Alt builds',guide.altBuilds.filter(unit=>!flex(unit))]
+  ];
+  for (const [label, units] of sections) {
+    const section = panel.getByRole('region',{name:label,exact:true});
+    assert.equal(await section.count(),Number(units.length>0));
+    assert.deepEqual(await section.locator('li').evaluateAll(rows=>rows.map(row=>[
+      row.querySelector('.academy-build-name').innerText,
+      row.querySelector('.academy-build-predecessors')?.innerText||'',
+      [...row.querySelectorAll('.item-icon')].map(icon=>icon.title)
+    ])),units.map(unit=>{
+      const predecessors = label==='Flex units' && unit.predecessors?.length
+        ?unit.predecessors.map(id=>id.startsWith('TFT_Flex_Lv')?id.replace('TFT_Flex_Lv','Lv '):championNames.get(id)).join(' / ')+' →'
+        :'';
+      return [championNames.get(unit.apiName),predecessors,unit.items.map(id=>itemNames.get(id))];
+    }));
+  }
+  await checkItemIcons(panel.locator('.item-icon'));
+  assert.equal(await panel.getByRole('button').count(),0);
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('.academy-build img')).every(img=>img.naturalWidth>0));
+  assert.ok(await panel.evaluate(element=>{
+    const order = element.querySelector('.academy-build-order');
+    const iconTops = [...element.querySelectorAll('.academy-build-augments img')].map(img=>img.getBoundingClientRect().top);
+    return new Set(iconTops).size===1 && order.offsetHeight<=parseFloat(getComputedStyle(order).lineHeight)+1 &&
+      element.getBoundingClientRect().right<=innerWidth;
+  }));
 }
 
 async function checkNextItemBadge(page, plan) {
@@ -822,6 +880,9 @@ async function replayLive() {
     const championResponse = academyResponses.get(`/api/assets/champions?set=${set}`);
     assert.ok(championResponse,'Missing live Academy champions for Set '+set);
     const {champions} = await championResponse.json();
+    const {items} = await academyResponses.get(`/api/assets/items?set=${set}`).json();
+    const {augments} = await academyResponses.get(`/api/assets/augments?set=${set}`).json();
+    const assets = {champions,items,augments};
     const hexByUnit = new Map(champions.filter(unit=>unit.hexIndex && unit.traits?.length &&
       unit.apiName!=='TFT16_AnnieTibbers').map(unit=>[unit.apiName,unit.hexIndex.toUpperCase().padStart(3,'0').slice(0,3)]));
     const canImport = g => g.finalComp.some(unit=>unit.items?.length) &&
@@ -830,18 +891,23 @@ async function replayLive() {
     if (set===19) assert.ok(renekton && canImport(renekton),'Missing the live Renekton reroll guide');
     const guide = renekton || guides.find(g=>g.tier!=='X' && canImport(g));
     assert.ok(guide,'Missing a live Academy guide with a team code and items');
-    const hex = guide.finalComp.map(unit=>hexByUnit.get(unit.apiName)).filter(Boolean).slice(0,10);
-    const teamCode = '02'+[...hex,...Array(10-hex.length).fill('000')].join('')+'TFTSet'+set;
-    await pasteTeamCode(page,teamCode);
-    await page.waitForFunction(()=>{
-      const feedback = document.getElementById('comp-feedback').textContent;
-      return feedback && !feedback.startsWith('Checking');
-    },null,{timeout:25000});
-    assert.match(await page.locator('#comp-feedback').innerText(),/^[1-9]\d* targets/,
-      (await warning.getAttribute('title'))||undefined);
-    assert.equal(await page.locator('#team-code-dialog[open]').count(),0);
-    assert.equal(await page.locator('#app-title').innerText(),guide.title);
+    const importGuide = async guide => {
+      const hex = guide.finalComp.map(unit=>hexByUnit.get(unit.apiName)).filter(Boolean).slice(0,10);
+      const teamCode = '02'+[...hex,...Array(10-hex.length).fill('000')].join('')+'TFTSet'+set;
+      await pasteTeamCode(page,teamCode);
+      await page.waitForFunction(()=>{
+        const feedback = document.getElementById('comp-feedback').textContent;
+        return feedback && !feedback.startsWith('Checking');
+      },null,{timeout:25000});
+      assert.match(await page.locator('#comp-feedback').innerText(),/^[1-9]\d* targets/,
+        (await warning.getAttribute('title'))||undefined);
+      assert.equal(await page.locator('#team-code-dialog[open]').count(),0);
+      assert.equal(await page.locator('#app-title').innerText(),guide.title);
+      return teamCode;
+    };
+    const teamCode = await importGuide(guide);
     await checkSelectedCompIcon(page,guide,academy);
+    await checkAcademyBuildPanel(page,guide,assets);
     const plan = await page.evaluate(()=>JSON.parse(localStorage.getItem('carousel-tracker-v1')));
     assert.equal(plan.activeComp.code,teamCode);
     assert.equal(plan.activeComp.patch,patch);
@@ -894,17 +960,26 @@ async function replayLive() {
     const heroGuide = guides.find(g=>g.mainAugment?.apiName===lifeguard.apiName);
     const vayne = guides.find(g=>g.title==='Vayne Graves');
     if (heroGuide && vayne) {
+      const stoneplate = heroGuide.finalComp.find(unit=>unit.items.includes('DA_GargoyleStoneplate'));
+      const holder = champions.find(unit=>unit.apiName===stoneplate?.apiName)?.name;
+      assert.ok(holder,'Missing the live Gargoyle Stoneplate holder');
       const completed = [
         ['GuinsoosRageblade','Vayne'],['RunaansHurricane','Vayne'],['LastWhisper','Vayne'],
         ['FrozenHeart','Zac'],['RedBuff','Zac'],
         ['SteraksGage','Graves'],['UnstableConcoction','Graves'],['PowerGauntlet','Graves']
       ];
       await page.evaluate(plan=>localStorage.setItem('carousel-tracker-v1',JSON.stringify(plan)),
-        anchorInventoryState(heroGuide,completed,'Zac',lifeguard,patch));
+        anchorInventoryState(heroGuide,completed,holder,lifeguard,patch));
       await page.reload();
-      await checkAnchorLockAndInventory(page,heroGuide,vayne,lifeguard,'Zac',['Vayne','Graves','Yorick','Gnar','Pyke']);
+      await checkAnchorLockAndInventory(page,heroGuide,vayne,lifeguard,holder,['Vayne','Graves','Yorick','Gnar','Pyke']);
       console.log(`${width} × 844 · Live Renekton lock over Vayne Graves and current inventory passed`);
     }
+    const fullBuild = vayne || guides.find(g=>canImport(g) && g.earlyComp?.length &&
+      (g.levelUpUnits?.length || g.maxCap?.length) && g.altBuilds?.length);
+    assert.ok(fullBuild,'Missing a live guide with early units, flex units, and alt builds');
+    await importGuide(fullBuild);
+    await checkAcademyBuildPanel(page,fullBuild,assets);
+    console.log(`${width} × 844 · ${fullBuild.title} · eight Academy augments in order, augment types, early units, flex units, and alt builds passed`);
     await page.close();
     assert.deepEqual(errors,[]);
     console.log(`${width} × 844 · Live Set ${set} Patch ${patch} · ${guides.length} Academy comps matched · ${guide.title} imported with Ctrl+V · next item, queue complete, menu cleanup, and New game passed · zero console errors`);
