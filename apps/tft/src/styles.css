@@ -105,7 +105,6 @@
 .reference-view:not([hidden]){display:flex;flex-direction:column;gap:inherit;min-height:0}
 #reference-holder-mode{align-self:flex-start;font-size:12px;padding:5px 9px;background:#303237;border-color:#565c67;color:#d7d9df}
 #reference-holder-view{overflow:auto}
-#reference-holder-picker .icon-select-popup{position:static;margin-top:4px;min-width:0}
 #reference-holder-result{font-size:13px;color:#d9dde2}
 .holder-build{display:flex;flex-direction:column;gap:8px;padding:10px;background:#242629;border:1px solid #35373b;border-radius:5px}
 .holder-build strong .champ-icon{width:28px;height:28px}
@@ -495,6 +494,16 @@
 #reference-holder-picker .icon-select-option[data-option-value=""]{grid-column:1/-1;justify-content:flex-start}
 #reference-holder-item-trigger .picker-chevron{margin-left:auto}
 #holder-title,#emblem-explorer-title{display:flex;align-items:center;gap:8px}
+dialog .icon-select-popup{position:static;margin-top:4px;min-width:0}
+dialog .icon-select-options{max-height:min(235px,30dvh)}
+#assign-holder[open]{display:flex;flex-direction:column}
+#assign-holder .modal-heading,#assign-holder p,#holder-save{flex-shrink:0}
+#holder-save{align-self:flex-start}
+#assign-holder label,#assign-holder .icon-select,#assign-holder .icon-select-popup{min-height:0}
+#assign-holder label:has(.icon-select-popup:not([hidden])){align-items:flex-start}
+#assign-holder .icon-select,#assign-holder .icon-select-popup:not([hidden]){display:flex;flex-direction:column}
+#assign-holder .icon-select{align-self:stretch}
+#assign-holder .icon-select-trigger,#assign-holder .icon-select-search{flex-shrink:0}
 #holder-advice:not([hidden]){display:grid;gap:8px;margin-bottom:10px}
 .holder-advice-card{padding:12px;display:grid;gap:8px;min-width:0}
 .holder-advice-title{display:flex;align-items:center;gap:9px}

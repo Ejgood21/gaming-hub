@@ -107,7 +107,6 @@
 .reference-view:not([hidden]){display:flex;flex-direction:column;gap:inherit;min-height:0}
 #reference-holder-mode{align-self:flex-start;font-size:12px;padding:5px 9px;background:#303237;border-color:#565c67;color:#d7d9df}
 #reference-holder-view{overflow:auto}
-#reference-holder-picker .icon-select-popup{position:static;margin-top:4px;min-width:0}
 #reference-holder-result{font-size:13px;color:#d9dde2}
 .holder-build{display:flex;flex-direction:column;gap:8px;padding:10px;background:#242629;border:1px solid #35373b;border-radius:5px}
 .holder-build strong .champ-icon{width:28px;height:28px}
@@ -497,6 +496,16 @@
 #reference-holder-picker .icon-select-option[data-option-value=""]{grid-column:1/-1;justify-content:flex-start}
 #reference-holder-item-trigger .picker-chevron{margin-left:auto}
 #holder-title,#emblem-explorer-title{display:flex;align-items:center;gap:8px}
+dialog .icon-select-popup{position:static;margin-top:4px;min-width:0}
+dialog .icon-select-options{max-height:min(235px,30dvh)}
+#assign-holder[open]{display:flex;flex-direction:column}
+#assign-holder .modal-heading,#assign-holder p,#holder-save{flex-shrink:0}
+#holder-save{align-self:flex-start}
+#assign-holder label,#assign-holder .icon-select,#assign-holder .icon-select-popup{min-height:0}
+#assign-holder label:has(.icon-select-popup:not([hidden])){align-items:flex-start}
+#assign-holder .icon-select,#assign-holder .icon-select-popup:not([hidden]){display:flex;flex-direction:column}
+#assign-holder .icon-select{align-self:stretch}
+#assign-holder .icon-select-trigger,#assign-holder .icon-select-search{flex-shrink:0}
 #holder-advice:not([hidden]){display:grid;gap:8px;margin-bottom:10px}
 .holder-advice-card{padding:12px;display:grid;gap:8px;min-width:0}
 .holder-advice-title{display:flex;align-items:center;gap:9px}
@@ -1896,9 +1905,10 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
     }
     return playable;
   }
-  function roster(guide){
+  function itemedRoster(guide){
     const known=playableUnits();
-    return [...new Set(guide.finalComp.map(u=>u.apiName))].filter(unit=>known.has(unit));
+    return [...new Set([...guide.finalComp,...(guide.earlyComp||[])]
+      .filter(unit=>unit.items?.length&&known.has(unit.apiName)).map(unit=>unit.apiName))];
   }
   const recommended=result=>result.match&&MetaBuilds.isRecommendedTier(result.match.build.tier);
   function scan(units,item,request,compare){
@@ -1909,7 +1919,7 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
     if(MetaBuilds.hasUnmappedHolderBuild(units,item,{recommendedOnly:true}))return {status:'unavailable'};
     return {status:'checked',match,unmapped:!match&&MetaBuilds.hasUnmappedHolderBuild(units,item)};
   }
-  const unitsIn=rows=>[...new Set(rows.flatMap(row=>roster(row.guide)))];
+  const unitsIn=rows=>[...new Set(rows.flatMap(row=>itemedRoster(row.guide)))];
   return {
     items(plan,goal,ranked){
       const emblems=new Set(Academy.snapshot.items.filter(i=>i.type==='emblems').map(i=>i.apiName));
@@ -1938,20 +1948,19 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
       return items;
     },
     find(item,emblem,goal,ranked,request){
-      const candidates=ranked.filter(row=>!row.blocked&&row.guide.id!==goal?.id);
       if(!emblem){
         if(!goal)return {status:'unavailable'};
-        const own={...scan(roster(goal),item,request),guide:goal};
-        if(own.status!=='checked'||recommended(own))return own;
-        const fallback=scan(unitsIn(candidates),item,request);
-        if(fallback.status!=='checked')return fallback;
-        if(own.match&&!recommended(fallback))return own;
-        if(!fallback.match)return {status:own.unmapped||fallback.unmapped?'unavailable':'none'};
-        return {...fallback,guide:candidates.find(row=>roster(row.guide).includes(fallback.match.unit)).guide};
+        const result=scan(itemedRoster(goal),item,request);
+        if(result.status!=='checked')return result;
+        if(result.match)return {...result,guide:goal};
+        if(result.unmapped)return {status:'unavailable'};
+        const unit=goal.mainChampion?.apiName;
+        return playableUnits().has(unit)?{status:'judgment',guide:goal,unit}:{status:'no-holder',guide:goal};
       }
 
       // A pivot must be actionable. Compare comp tier and owned item fit
       // before allowing MetaTFT holder tier and sample size to break a tie.
+      const candidates=ranked.filter(row=>!row.blocked&&row.guide.id!==goal?.id);
       if(goal){
         const selected=ranked.find(row=>row.guide.id===goal.id);
         if(selected&&!selected.blocked)candidates.push(selected);
@@ -1970,7 +1979,7 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
         if(result.status!=='checked')return result;
         unmapped ||= result.unmapped;
         if(result.match){
-          const match={...result,guide:group.find(row=>roster(row.guide).includes(result.match.unit)).guide};
+          const match={...result,guide:group.find(row=>itemedRoster(row.guide).includes(result.match.unit)).guide};
           if(recommended(match))return match;
           reference ||= match;
         }
@@ -4897,12 +4906,22 @@ const AnvilUI=(()=>{
   }
   function card(item,emblem,goal,result){
     const itemArt=IconUI.itemIcon(item);
+    if(result.status==='judgment'){
+      const champion=MetaBuilds.champion(result.unit).name;
+      return `<article class="holder-advice-card panel" data-holder-item="${esc(item)}">
+        <div class="holder-advice-title">${itemArt}<h3>${esc(`Try ${champion} in ${result.guide.title}`)}</h3></div>
+        <p class="holder-advice-reason">Judgment call based on the Academy guide’s main carry.</p>
+      </article>`;
+    }
+    if(result.status==='no-holder'){
+      return `<p class="holder-advice-message">${itemArt} No good holder in ${esc(result.guide.title)}.</p>`;
+    }
     if(result.status==='none'){
       return `<p class="holder-advice-message">${itemArt} No MetaTFT build uses this item${emblem?' yet this patch':''}.</p>`;
     }
     if(!result.match){
       const message=result.status==='checking'?'Checking live MetaTFT builds…':
-        result.status==='outside'?'No available target comp includes a MetaTFT holder.':
+        result.status==='outside'?'No available target comp has a guide-itemed MetaTFT holder.':
           'Live MetaTFT builds are incomplete.';
       return `<p class="holder-advice-message">${itemArt} ${esc(message)}</p>`;
     }
@@ -4910,14 +4929,16 @@ const AnvilUI=(()=>{
     const different=guide.id!==goal?.id;
     const recommended=MetaBuilds.isRecommendedTier(build.tier);
     const canPivot=emblem&&different&&recommended;
-    const verdict=canPivot?`Pivot to ${guide.title} with ${champion}`:`${champion} holds this item in ${guide.title}`;
+    const early=!guide.finalComp.some(u=>u.apiName===unit&&u.items?.length);
+    const verdict=canPivot?`Pivot to ${guide.title} with ${champion}`:
+      `${champion} can hold this item ${early?'on the early board for':'in'} ${guide.title}`;
     const reason=emblem
       ?`No ranked Academy guide uses this emblem.${canPivot&&goal?` This is the best supported pivot from ${goal.title}.`:''}`
-      :different?`No S/A holder in ${goal.title}.`:'';
+      :'';
     return `<article class="holder-advice-card panel" data-holder-item="${esc(item)}">
       <div class="holder-advice-title">${itemArt}<h3>${esc(verdict)}</h3></div>
       <div class="holder-advice-build">${build.ids.map(IconUI.itemIcon).join('')}</div>
-      <p class="holder-advice-stats">MetaTFT ${IconUI.tierBadge(build.tier)} <span>${recommended?'Recommended':'Below threshold'} · ${build.avg.toFixed(2)} avg place · ${build.games.toLocaleString()} games</span></p>
+      <p class="holder-advice-stats">MetaTFT across all comps ${IconUI.tierBadge(build.tier)} <span>${recommended?'Recommended':'Below threshold'} · ${build.avg.toFixed(2)} avg place · ${build.games.toLocaleString()} games</span></p>
       ${reason?`<p class="holder-advice-reason">${esc(reason)}</p>`:''}
       ${canPivot?`<button type="button" data-choose-comp="${esc(guide.id)}">Switch goal to ${esc(guide.title)}</button>`:''}
     </article>`;
