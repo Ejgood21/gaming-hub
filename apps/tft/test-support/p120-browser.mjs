@@ -114,7 +114,7 @@ export async function checkAugmentReasonsAndAnvils(page,width) {
   assert.deepEqual(pending(before),ordered([edgeOfNight,guinsoos,titans]));
   await yiCell.getByRole('button',{name:'Master Yi: Edge of Night, Planned',exact:true}).waitFor();
 
-  await yiCell.getByRole('button',{name:'Open Master Yi S/A item builds',exact:true}).click();
+  await yiCell.getByRole('button',{name:'Open Master Yi item builds',exact:true}).click();
   await page.locator('#reference-data-summary').getByText(/^[1-9]\d* builds · live$/).waitFor({timeout:25000});
   const build = page.locator('.reference-build').filter({has:page.locator(`[data-reference-filter="${flickerblade}"]`)});
   assert.equal(await build.count(),1);

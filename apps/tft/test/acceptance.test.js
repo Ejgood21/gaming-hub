@@ -74,24 +74,25 @@ test('a taken hero augment locks its active guide even when the rival has higher
   assert.equal(CompFinder.anchorLock({...saved, firstAugment:'DA_PortableForge', activeComp:{guide:guide('Yi Rengar')}}), undefined);
 });
 
-test('visible inventory uses current loose stock and recorded equipment', () => {
+test('visible inventory counts loose stock, equipped items and unassigned completions', () => {
   const {Tracker, LootTracker, byId} = model();
   const stoneplate = queue('GargoyleStoneplate', {champion:'Zac'});
   const received = queue('GargoyleStoneplate', {done:true, champion:'Taric'});
   const unassigned = queue('Crownguard', {done:true, champion:''});
   const input = plan({owned:{ChainVest:2, NegatronCloak:1}, queue:[stoneplate, received, unassigned]});
+  const completed = [['Crownguard',1]];
   assert.deepEqual(Tracker.visibleInventory(input), {
-    loose:[['ChainVest',2],['NegatronCloak',1]], equipped:[['GargoyleStoneplate',1]]
+    loose:[['ChainVest',2],['NegatronCloak',1]], equipped:[['GargoyleStoneplate',1]], unassigned:completed
   });
 
   assert.equal(Tracker.complete(input, stoneplate, byId.GargoyleStoneplate), true);
-  assert.deepEqual(Tracker.visibleInventory(input), {loose:[['ChainVest',1]], equipped:[['GargoyleStoneplate',2]]});
+  assert.deepEqual(Tracker.visibleInventory(input), {loose:[['ChainVest',1]], equipped:[['GargoyleStoneplate',2]], unassigned:completed});
   LootTracker.remove(input, 'ChainVest');
   LootTracker.gain(input, 'GiantsBelt', 'other');
-  assert.deepEqual(Tracker.visibleInventory(input), {loose:[['GiantsBelt',1]], equipped:[['GargoyleStoneplate',2]]});
+  assert.deepEqual(Tracker.visibleInventory(input), {loose:[['GiantsBelt',1]], equipped:[['GargoyleStoneplate',2]], unassigned:completed});
   Tracker.restore(input, stoneplate);
   assert.deepEqual(Tracker.visibleInventory(input), {
-    loose:[['ChainVest',1],['NegatronCloak',1],['GiantsBelt',1]], equipped:[['GargoyleStoneplate',1]]
+    loose:[['ChainVest',1],['NegatronCloak',1],['GiantsBelt',1]], equipped:[['GargoyleStoneplate',1]], unassigned:completed
   });
 });
 
@@ -828,7 +829,7 @@ test('nonempty MetaTFT results still require matching build patch metadata', asy
   assert.deepEqual(result,{updated:false,notice:'MetaTFT returned inconsistent current patch data'});
 });
 
-test('best holder ranks exact S/A item matches across the roster by tier, score, and games', () => {
+test('best holder ranks live exact item matches by tier, score, and games', () => {
   const {Academy, MetaBuilds} = createModel({academy, meta, core, requireLive:true});
   Academy.live = true;
   const items = ['DA_RedBuff', 'DA_InfinityEdge', 'DA_LastWhisper'];
@@ -854,6 +855,10 @@ test('best holder ranks exact S/A item matches across the roster by tier, score,
   cache(lower[0], 'B', .24, 1000);
   cache(lower[1], 'S', .75, 1000, ['DA_RedBuffRadiant', ...items.slice(1)]);
   cache(lower[2], 'S', .75, 1000, items, 'browser cache');
+  assert.equal(MetaBuilds.bestHolder(lower,redBuff).unit,lower[0]);
+  assert.equal(MetaBuilds.bestHolder([lower[0],roster[0]],redBuff).unit,roster[0]);
+  assert.deepEqual(MetaBuilds.holderBuilds([...lower,...roster],redBuff).map(({build})=>build.tier),['S','A','B']);
+  MetaBuilds.invalidate(lower[0]);
   assert.equal(MetaBuilds.bestHolder(lower,redBuff),undefined);
 });
 

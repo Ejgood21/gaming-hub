@@ -11,11 +11,13 @@ module.exports = function createTracker({LootTracker, componentOrder}) {
       // Crafting has already consumed its ingredients from the loose pool.
       const loose = componentOrder.filter(id => state.owned[id] > 0)
         .map(id => [id, state.owned[id]]);
-      const equipped = new Map();
+      const equipped = new Map(), unassigned = new Map();
       for (const {item, done, champion} of state.queue) {
-        if (done && champion) equipped.set(item, (equipped.get(item) || 0) + 1);
+        if (!done) continue;
+        const completed = champion ? equipped : unassigned;
+        completed.set(item, (completed.get(item) || 0) + 1);
       }
-      return {loose, equipped: [...equipped]};
+      return {loose, equipped: [...equipped], unassigned: [...unassigned]};
     },
     allocate(state, items) {
       const remaining = {...state.owned};
