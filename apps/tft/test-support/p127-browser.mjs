@@ -89,4 +89,5 @@ export async function checkPivotCompIcon(page,guides,bundled) {
   verifyIcon(icon,guide,bundled);
   await button.click();
   await checkSelectedCompIcon(page,guide,bundled);
+  return guide;
 }

@@ -112,15 +112,14 @@ test('stale and incomplete scans cannot make a no-use claim, and placeholders ne
   assert.equal(find(coven,true).status,'unavailable');
 });
 
-test('automatic selection is live, keeps legacy tracking, and never replaces an existing goal',()=>{
-  const {Academy,CompFinder,plan}=setup();
-  const input={queue:[{item:'BlueBuff',uid:'old'}],owned:plan.owned,pins:[]};
-  Academy.live=false;
-  assert.equal(CompFinder.autoGoal(input),false);
-  Academy.live=true;
-  assert.equal(CompFinder.autoGoal(input),true);
-  assert.equal(input.activeComp.automatic,true);
-  assert.equal(input.queue.find(q=>q.uid==='old').unlinked,true);
-  assert.ok(!CompFinder.goalPlan(input).queue.some(q=>q.uid==='old'));
-  assert.equal(CompFinder.autoGoal(input),false);
+test('saved automatic goals clear while explicit goals and tracked items persist',()=>{
+  const {OfflineTracker}=createModel({academy,core,meta:{units:[]}});
+  const activeComp={id:goal.id,title:goal.title,guide:goal};
+  const saved={activeComp:{...activeComp,automatic:true},owned:{BFSword:1},queue:[{item:'BlueBuff',done:true}]};
+  const restored=OfflineTracker.cleanState(saved);
+  assert.equal(restored.activeComp,null);
+  assert.equal(restored.owned.BFSword,1);
+  assert.equal(restored.queue[0].item,'BlueBuff');
+  assert.equal(restored.queue[0].done,true);
+  assert.equal(OfflineTracker.cleanState({...saved,activeComp}).activeComp.id,goal.id);
 });

@@ -18,8 +18,29 @@
       <div id="reference-holder-result" role="status"></div>
     </div>`);
   reference.setAttribute('aria-labelledby','reference-title');
-  const site=makeDialog('meta-site','<div class="modal-heading"><h2 id="site-title">MetaTFT</h2><a id="site-external" target="_blank" rel="noopener noreferrer">Open in new tab ↗</a><button data-close="meta-site" aria-label="Close MetaTFT page">×</button></div><p class="frame-note">If the page stays blank or embedding is blocked, use the new-tab link.</p><iframe id="meta-frame" title="MetaTFT champion page" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" referrerpolicy="strict-origin-when-cross-origin"></iframe>');
+  const site=makeDialog('meta-site','<div class="modal-heading"><h2 id="site-title">MetaTFT</h2><a id="site-external" target="_blank" rel="noopener noreferrer">Open in new tab ↗</a><button data-close="meta-site" aria-label="Close MetaTFT page">×</button></div><p class="frame-note" role="status"></p><iframe id="meta-frame" title="MetaTFT champion page" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" referrerpolicy="strict-origin-when-cross-origin"></iframe>');
   site.setAttribute('aria-labelledby','site-title');
+  const frame=site.querySelector('iframe'),frameNote=site.querySelector('.frame-note');
+  function openPage(url,title,portrait='',home=false){
+    site.querySelector('h2').innerHTML=portrait+'<span>'+esc(title)+'</span>';
+    site.querySelector('a').href=url;
+    site.querySelector('button').setAttribute('aria-label',home?`Close ${title} page`:'Close MetaTFT page');
+    frameNote.textContent=home
+      ?`If ${title} blocks embedding or search doesn’t load here, use Open in new tab.`
+      :'If the page stays blank or embedding is blocked, use the new-tab link.';
+    frame.title=title;
+    frame.hidden=false;
+    frame.src=url;
+    site.showModal();
+  }
+  for(const [id,url] of [['academy-home','https://tftacademy.com'],['metatft-home','https://www.metatft.com']]){
+    const button=document.getElementById(id);
+    button.addEventListener('click',()=>openPage(url,button.textContent,'',true));
+  }
+  frame.addEventListener('error',()=>{
+    frame.hidden=true;
+    frameNote.textContent='This page couldn’t load in the dialog. Use Open in new tab.';
+  });
   const champSelect=document.getElementById('reference-champion'),itemSelect=document.getElementById('reference-item');
   let selected='',itemFilter='',matchEquipped=true,opener=null,lastSnapshot;
   const champPicker=IconUI.picker(champSelect,'champion','Champion'),itemPicker=IconUI.picker(itemSelect,'item','Containing item');
@@ -142,7 +163,7 @@
     if(button)button.setAttribute('aria-expanded','true');
     MetaBuilds.request(selected);
   }
-  window.MetaReference={open:openReference,selected:()=>selected,filter(id){itemFilter=id;matchEquipped=true;document.getElementById('reference-equipped').checked=true;drawReference();},refresh:drawReference,openPage(url,title,portrait=''){document.getElementById('site-title').innerHTML=portrait+'<span>'+esc(title)+'</span>';document.getElementById('site-external').href=url;document.getElementById('meta-frame').title=title;document.getElementById('meta-frame').src=url;site.showModal();}};
+  window.MetaReference={open:openReference,selected:()=>selected,filter(id){itemFilter=id;matchEquipped=true;document.getElementById('reference-equipped').checked=true;drawReference();},refresh:drawReference,openPage};
   document.getElementById('reference-pivot').addEventListener('click',()=>DecisionUI.openPivot(selected));
   document.getElementById('reference-clear').addEventListener('click',()=>{itemFilter='';drawReference();});
   holderMode.addEventListener('click',()=>{
@@ -159,12 +180,12 @@
   document.getElementById('reference-site').addEventListener('click',()=>{
     MetaReference.openPage(MetaBuilds.unitPage(selected),selected+' · MetaTFT',IconUI.champion(selected));
   });
-  site.addEventListener('close',()=>document.getElementById('meta-frame').removeAttribute('src'));
+  site.addEventListener('close',()=>{if(!site.open)frame.removeAttribute('src');});
   reference.addEventListener('close',()=>{champPicker.close();itemPicker.close();holderPicker.close();if(opener){opener.setAttribute('aria-expanded','false');if(opener.isConnected)opener.focus();}});
   document.addEventListener('carousel-meta-updated',()=>{
     if(reference.open)(holderView.hidden?drawReference:drawHolder)();
   });
-  document.addEventListener('carousel-new-game',()=>{reference.close();site.close();document.getElementById('meta-frame').removeAttribute('src');});
+  document.addEventListener('carousel-new-game',()=>{reference.close();site.close();});
   const oldRender=render;render=function(){
     oldRender();
     for(const card of document.querySelectorAll('#queue .qcard')){

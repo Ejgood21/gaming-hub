@@ -43,8 +43,8 @@ const AcademyUI=(() => {
   }
   const oldRender=render;render=function(){
     oldRender();
-    const guide=state.activeComp?.automatic?null:Academy.currentGuide(state)||Academy.guide(state);
-    const title=state.activeComp?.automatic?'Carousel':state.activeComp?.title||'Carousel';
+    const guide=Academy.currentGuide(state)||Academy.guide(state);
+    const title=state.activeComp?.title||'Carousel';
     document.getElementById('app-title').innerHTML=(guide?IconUI.comp(guide):'')+esc(title);
     status();drawPriority();
   };

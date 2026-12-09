@@ -636,8 +636,8 @@ async function replayBestHolder() {
     await page.evaluate(()=>window.MetaReference.open('Caitlyn'));
     await dialog.getByText('1 builds · live',{exact:true}).waitFor();
     await openHolder();
-    assert.equal(await dialog.getByRole('button',{name:'Item',exact:true}).count(),1);
-    assert.equal(await result.innerText(),'');
+    assert.equal(await dialog.getByRole('button',{name:'Item',exact:true}).count(),0);
+    assert.equal(await result.innerText(),'No comp selected.');
     await close();
 
     await page.getByRole('button',{name:'Choose Ahri Morgana',exact:true}).click();
@@ -714,6 +714,10 @@ async function replayCompIcons() {
     await routeFixture(page,liveFixture({guides,allowOtherUnits:true}));
     await page.goto(origin);
     await page.locator('#academy-status').getByText(/^Live · Patch /).waitFor();
+    await checkUnselected(page);
+    await checkSourceDialogs(page);
+    await pasteTeamCode(page,'B.F. Sword, Recurve Bow');
+    await checkUnselected(page);
     await checkListedCompIcons(page,guides,academy);
     await page.locator('#explore-unit-search').fill('Caitlyn');
     await page.getByRole('button',{name:'Add Caitlyn',exact:true}).click();
@@ -723,20 +727,49 @@ async function replayCompIcons() {
     await page.getByRole('button',{name:'Choose Ahri Morgana',exact:true}).click();
     await checkSelectedCompIcon(page,guide,academy);
     await checkAcademyBuildPanel(page,guide,academy);
-    await checkPivotCompIcon(page,guides,academy);
+    const pivot=await checkPivotCompIcon(page,guides,academy);
     await page.getByRole('button',{name:'Explore builds',exact:true}).click();
     await checkListedCompIcons(page,guides,academy);
+    assert.ok(await page.getByRole('region',{name:'Academy build',exact:true}).isVisible());
     await page.getByRole('button',{name:'Back to plan',exact:true}).click();
     await page.route('https://tftacademy.com/api/tierlist/comps',route=>route.fulfill({
       headers:{'Access-Control-Allow-Origin':'*'},json:{guides:[]}
     }));
     await page.getByRole('button',{name:'Refresh live data',exact:true}).click();
     await page.locator('#academy-status').getByText(/^Saved · Patch /).waitFor();
-    assert.equal(await page.getByRole('region',{name:'Academy build',exact:true}).count(),0);
-    assert.equal(await page.locator('.academy-build img').count(),0);
+    await checkAcademyBuildPanel(page,pivot,academy);
     await page.close();
     assert.deepEqual(errors,[]);
-    console.log(`${width} × 844 · comp icons, selected build panel, flex-tagged alternate, and stale refresh passed · zero console errors`);
+    console.log(`${width} × 844 · unselected start, item-only paste, source dialogs, build portraits, Explore and saved build panel passed · zero console errors`);
+  }
+}
+
+async function checkUnselected(page) {
+  assert.equal(await page.locator('#goal-title').textContent(),'No comp selected');
+  assert.ok(await page.locator('#comp-suggestions .finder-fit').first().isVisible());
+  assert.equal(await page.getByRole('region',{name:'Academy build',exact:true}).count(),0);
+}
+
+async function checkSourceDialogs(page) {
+  for (const [name,url] of [['TFTAcademy','https://tftacademy.com'],['MetaTFT','https://www.metatft.com']]) {
+    await page.route(url+'/',route=>route.fulfill({contentType:'text/html',body:'<input aria-label="Search">'}));
+    const button=page.getByRole('button',{name,exact:true});
+    await button.click();
+    const dialog=page.getByRole('dialog',{name,exact:true});
+    const frame=dialog.locator('iframe');
+    const search=frame.contentFrame().getByRole('textbox',{name:'Search'});
+    await search.fill('Guinsoo');
+    assert.equal(await search.inputValue(),'Guinsoo');
+    assert.equal(await frame.getAttribute('src'),url);
+    const {width,height}=await dialog.boundingBox();
+    assert.ok(width>=page.viewportSize().width-42 && height>=page.viewportSize().height-22);
+    const external=dialog.getByRole('link',{name:/Open in new tab/});
+    assert.equal(await external.getAttribute('href'),url);
+    assert.equal(await external.getAttribute('target'),'_blank');
+    assert.match(await dialog.locator('.frame-note').innerText(),/blocks embedding/);
+    await dialog.getByRole('button',{name:`Close ${name} page`}).click();
+    assert.equal(await dialog.isVisible(),false);
+    assert.ok(await button.evaluate(element=>element===document.activeElement));
   }
 }
 
@@ -745,33 +778,42 @@ async function checkAcademyBuildPanel(page, guide, {champions,items,augments}) {
   await panel.scrollIntoViewIfNeeded();
   const icons = panel.locator('.academy-build-augments li');
   const names = new Map(augments.map(augment=>[augment.apiName,augment.name]));
-  assert.equal(guide.augments.length,8);
-  assert.deepEqual(await icons.evaluateAll(rows=>rows.map(row=>row.title)),guide.augments.map(augment=>names.get(augment.apiName)));
-  assert.equal(await icons.locator('img.augment-icon').count(),8);
-  assert.equal(await panel.locator('.academy-build-order').innerText(),
-    guide.augmentTypes.map(type=>type[0]+type.slice(1).toLowerCase()).join(' › '));
+  const recommended=guide.augments.filter(augment=>!augment.disabled).slice(0,8);
+  assert.deepEqual(await icons.evaluateAll(rows=>rows.map(row=>row.title)),recommended.map(augment=>names.get(augment.apiName)));
+  assert.equal(await icons.locator('img.augment-icon').count(),recommended.length);
+  if (guide.augmentTypes?.length) {
+    assert.equal(await panel.locator('.academy-build-order').innerText(),
+      guide.augmentTypes.map(type=>type[0].toUpperCase()+type.slice(1).toLowerCase()).join(' › '));
+  }
 
   const championNames = new Map(champions.map(unit=>[unit.apiName,unit.name]));
   const itemNames = new Map(items.map(item=>[item.apiName,item.name]));
-  const flex = unit => unit.predecessors?.some(apiName=>apiName.startsWith('TFT_Flex_Lv'));
   const sections = [
+    ['Level-up units',guide.levelUpUnits||[]],
     ['Early units',guide.earlyComp],
-    ['Flex units',[...(guide.levelUpUnits||[]),...(guide.maxCap||[]),...guide.altBuilds.filter(flex)]],
-    ['Alt builds',guide.altBuilds.filter(unit=>!flex(unit))]
+    ['Flex units',guide.maxCap||[]],
+    ['Alt builds',guide.altBuilds]
   ];
+  const headings = [
+    ...(recommended.length||guide.augmentTypes?.length?['Augments']:[]),
+    ...sections.filter(([,units])=>units.length).map(([label])=>label)
+  ];
+  assert.deepEqual(await panel.locator('h3').allTextContents(),headings);
+  assert.equal(await panel.evaluate(element=>element.closest('details, [role="tabpanel"]')),null);
   for (const [label, units] of sections) {
     const section = panel.getByRole('region',{name:label,exact:true});
     assert.equal(await section.count(),Number(units.length>0));
     assert.deepEqual(await section.locator('li').evaluateAll(rows=>rows.map(row=>[
-      row.querySelector('.academy-build-name').innerText,
-      row.querySelector('.academy-build-predecessors')?.innerText||'',
+      row.querySelector(':scope > .academy-build-champion').title,
+      [...row.querySelectorAll('.academy-build-predecessors .academy-build-champion')].map(icon=>icon.title),
       [...row.querySelectorAll('.item-icon')].map(icon=>icon.title)
     ])),units.map(unit=>{
-      const predecessors = label==='Flex units' && unit.predecessors?.length
-        ?unit.predecessors.map(id=>id.startsWith('TFT_Flex_Lv')?id.replace('TFT_Flex_Lv','Lv '):championNames.get(id)).join(' / ')+' →'
-        :'';
+      const predecessors = ['Flex units','Level-up units'].includes(label)
+        ?(unit.predecessors||[]).filter(id=>!id.startsWith('TFT_Flex_Lv')).map(id=>championNames.get(id))
+        :[];
       return [championNames.get(unit.apiName),predecessors,unit.items.map(id=>itemNames.get(id))];
     }));
+    assert.equal(await section.locator('li > .academy-build-champion img').count(),units.length);
   }
   await checkItemIcons(panel.locator('.item-icon'));
   assert.equal(await panel.getByRole('button').count(),0);
@@ -779,7 +821,7 @@ async function checkAcademyBuildPanel(page, guide, {champions,items,augments}) {
   assert.ok(await panel.evaluate(element=>{
     const order = element.querySelector('.academy-build-order');
     const iconTops = [...element.querySelectorAll('.academy-build-augments img')].map(img=>img.getBoundingClientRect().top);
-    return new Set(iconTops).size===1 && order.offsetHeight<=parseFloat(getComputedStyle(order).lineHeight)+1 &&
+    return new Set(iconTops).size<=1 && (!order||order.offsetHeight<=parseFloat(getComputedStyle(order).lineHeight)+1) &&
       element.getBoundingClientRect().right<=innerWidth;
   }));
 }
