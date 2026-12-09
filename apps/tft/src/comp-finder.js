@@ -262,15 +262,6 @@ module.exports = function createCompFinder(model) {
       return {...plan,queue:plan.queue.filter(q=>q.done||
         !q.unlinked&&roster.has(q.champion)&&(!q.sourceComp||q.sourceComp===guide.title))};
     },
-    autoGoal(plan){
-      if(plan.activeComp||!Academy.live)return false;
-      const best=this.ranked(plan,{tierOnly:!this.fitInputs(plan).length}).find(row=>!row.blocked);
-      if(!best)return false;
-      const manual=plan.queue.filter(q=>!q.done).map(q=>({...q,unlinked:true}));
-      this.choose(plan,best.guide.id,{automatic:true});
-      plan.queue.push(...manual);
-      return true;
-    },
     fitInputs(plan){
       const inputs=[];
       if(plan.queue.some(q=>q.done&&byId[q.item])||componentOrder.some(id=>plan.owned[id]>0))inputs.push('items');
@@ -328,7 +319,7 @@ module.exports = function createCompFinder(model) {
         const seen=new Set();beam=next.sort((a,b)=>b.score-a.score||b.used.length-a.used.length||b.ready.length-a.ready.length).filter(s=>{const key=componentOrder.map(c=>s.pool[c]||0).join(',');if(seen.has(key))return false;seen.add(key);return true;}).slice(0,40);
       }return beam[0];
     },
-    choose(plan,id,{automatic=false}={}){
+    choose(plan,id){
       if(!Academy.isCurrent())throw new Error('Refresh live data to choose a current comp.');
       const guide=Academy.snapshot.guides.find(g=>g.id===id);if(!guide)throw new Error('This comp is no longer available.');
       const fit=this.evaluate(plan,guide);if(!fit.selectable)throw new Error('This guide’s items are not available yet.');
@@ -338,7 +329,7 @@ module.exports = function createCompFinder(model) {
       for(const p of fit.placements){const q=plan.queue.find(q=>q.uid===p.uid);if(q&&!q.champion)q.champion=p.champion;}
       const completed=plan.queue.filter(q=>q.done);
       plan.queue=[...completed,...fit.remaining.map((e,n)=>({...e,uid:crypto.randomUUID(),recommendedOrder:n,done:false,used:{},usedSources:{},academyItem:e.item,planSource:e.planSource||'academy',sourceComp:guide.title}))];
-      plan.pivotIntents={};plan.activeComp={guide:Academy.cleanGuide(guide),id:guide.id,title:guide.title,code:'',patch:Academy.snapshot.patch,itemPriority:Academy.priorities(guide),automatic};
+      plan.pivotIntents={};plan.activeComp={guide:Academy.cleanGuide(guide),id:guide.id,title:guide.title,code:'',patch:Academy.snapshot.patch,itemPriority:Academy.priorities(guide)};
       return {pending:fit.remaining.length,covered:fit.placements.length};
     }
   };

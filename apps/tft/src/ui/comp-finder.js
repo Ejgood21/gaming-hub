@@ -143,8 +143,7 @@
   }
   function draw(metaOnly=false){
     const comp=state.activeComp?.id||'';if(comp!==lastComp){exploring=false;lastComp=comp;}
-    const automatic=state.activeComp?.automatic;
-    panel.hidden=!!state.activeComp&&!automatic&&!exploring;mode.hidden=!state.activeComp||automatic;mode.textContent=exploring?'Back to plan':'Explore builds';mode.setAttribute('aria-pressed',String(exploring));
+    panel.hidden=!!state.activeComp&&!exploring;mode.hidden=!state.activeComp;mode.textContent=exploring?'Back to plan':'Explore builds';mode.setAttribute('aria-pressed',String(exploring));
     unitsDialog.querySelector('h2').textContent=CompFinder.goalGuide(state)
       ?`Shop flags · ${state.activeComp.title}`:'Your champions · live goal unavailable';
     planEditor.hidden=!panel.hidden;
@@ -155,11 +154,11 @@
     }
     if(!metaOnly)drawBoard();
     document.querySelector('.centercol').classList.toggle('exploring-plan',!!state.activeComp&&exploring);
-    alternatives.hidden=!state.activeComp||automatic;
+    alternatives.hidden=!state.activeComp;
     const current=Academy.currentGuide(state),guide=current||Academy.guide(state);
     const tierOnly=!CompFinder.fitInputs(state).length;
     const fit=current&&CompFinder.evaluate(state,current);
-    compFit.hidden=!state.activeComp||automatic;
+    compFit.hidden=!state.activeComp;
     const tier=fit?.unlocked?'X · Unlocked':guide?.tier==='X'&&fit?'X · Situational':guide?.tier;
     compFit.innerHTML=tier?academyTierBadges(guide,tier):'';
     if(fit?.selectable)compFit.dataset.fitScore=fit.fitScore;
@@ -212,7 +211,7 @@
         const label=a.name+' · '+(a.academy?'Academy recommendation':'Good augment match');
         return `<span class="finder-augment-match" title="${esc(label)}" aria-label="${esc(label)}">${augmentIcon(a.id)}<b aria-hidden="true">★</b></span>`;
       }).join('');
-      const fitDetails=tierOnly?'':`<div class="finder-fit">${fit||'<span class="muted">'+(stars?'Augment fit':'No strong match yet')+'</span>'}</div>${special?'<div class="special-destinations">'+special+'</div>':''}${needs?'<div class="finder-needs">'+needs+'</div>':''}`;
+      const fitDetails=tierOnly?'<div class="finder-fit"><span class="muted">No fit yet</span></div>':`<div class="finder-fit">${fit||'<span class="muted">'+(stars?'Augment fit':'No strong match yet')+'</span>'}</div>${special?'<div class="special-destinations">'+special+'</div>':''}${needs?'<div class="finder-needs">'+needs+'</div>':''}`;
       return `${heading}<article class="comp-suggestion"${tierOnly?'':` data-fit-score="${r.fitScore}" data-effective-score="${r.effectiveScore}"`}><span class="finder-rank">${r.blocked?'':n+1}</span><div class="finder-comp"><div class="finder-titleline">${IconUI.comp(g)}<h3>${esc(g.title)}</h3>${academyTierBadges(g,tier)}${stars}</div>${fitDetails}${r.gateReason||r.unlockReason?`<p class="finder-note">${esc(r.gateReason||r.unlockReason)}</p>`:''}</div><button ${r.blocked?'disabled ':''}data-choose-comp="${esc(g.id)}" aria-label="Choose ${esc(g.title)}">Aim here</button></article>`;
     }).join('')||`<div class="finder-empty"><p role="status">${esc(notice)}</p><ul>${guidance.map(text=>`<li>${esc(text)}</li>`).join('')}</ul></div>`;
     if(nextSuggestions!==suggestionsHTML){

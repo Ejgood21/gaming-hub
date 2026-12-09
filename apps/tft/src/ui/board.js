@@ -30,8 +30,7 @@
     buildPanel.hidden=!guide;
     if(!guide){buildPanel.innerHTML='';return;}
 
-    const {champions,items,augments}=Academy.snapshot;
-    const championNames=new Map(champions.map(unit=>[unit.apiName,unit.name]));
+    const {items,augments}=Academy.snapshot;
     const itemNames=new Map(items.map(item=>[item.apiName,item.name]));
     const augmentNames=new Map(augments.map(augment=>[augment.apiName,augment.name]));
     const recommended=guide.augments.slice(0,8).map(({apiName})=>{
@@ -46,34 +45,37 @@
       const src='https://assets.tftacademy.com/items/'+encodeURIComponent(apiName)+'.webp';
       return `<span class="item-icon" role="img" aria-label="${name}" title="${name}"><img class="icon" src="${esc(src)}" alt="" width="22" height="22" loading="lazy"></span>`;
     };
+    const portrait=apiName=>{
+      const name=esc(champion({apiName}).name);
+      return `<span class="academy-build-champion" role="img" aria-label="${name}" title="${name}">${IconUI.champion(apiName)}</span>`;
+    };
     const unitList=(id,label,units,showPredecessors=false)=>{
       if(!units.length)return '';
       const rows=units.map(unit=>{
-        const name=championNames.get(unit.apiName)||champion(unit).name;
         const predecessors=showPredecessors?(unit.predecessors||[]).map(apiName=>{
           const level=flexLevel(apiName);
-          return level?'Lv '+level:championNames.get(apiName)||apiName;
+          return level?`<span>Lv ${level}</span>`:portrait(apiName);
         }):[];
-        return `<li>${predecessors.length?`<span class="academy-build-predecessors">${esc(predecessors.join(' / '))} →</span>`:''}<span class="academy-build-name">${esc(name)}</span>${unit.items.map(itemIcon).join('')}</li>`;
+        return `<li>${predecessors.length?`<span class="academy-build-predecessors">${predecessors.join('<span aria-hidden="true">/</span>')} <span aria-label="replaced by">→</span></span>`:''}${portrait(unit.apiName)}${unit.items.map(itemIcon).join('')}</li>`;
       }).join('');
       return `<section aria-labelledby="${id}"><h3 id="${id}">${label}</h3><ul class="academy-build-units" role="list">${rows}</ul></section>`;
     };
-    const flexAlternates=[],altBuilds=[];
-    for(const unit of guide.altBuilds){
-      const builds=unit.predecessors?.some(flexLevel)?flexAlternates:altBuilds;
-      builds.push(unit);
-    }
     buildPanel.innerHTML=`<h2 id="academy-build-title">Academy build</h2>
-      ${recommended?`<ol class="academy-build-augments" aria-label="Recommended augments" role="list">${recommended}</ol>`:''}
-      ${typeOrder?`<p class="academy-build-order" title="Augment type order">${esc(typeOrder)}</p>`:''}
+      ${recommended||typeOrder?`<section aria-labelledby="academy-build-augment-title">
+        <h3 id="academy-build-augment-title">Augments</h3>
+        ${recommended?`<ol class="academy-build-augments" aria-label="Recommended augments" role="list">${recommended}</ol>`:''}
+        ${typeOrder?`<p class="academy-build-order" title="Augment type order">${esc(typeOrder)}</p>`:''}
+      </section>`:''}
+      ${unitList('academy-build-level-up','Level-up units',guide.levelUpUnits,true)}
       ${unitList('academy-build-early','Early units',guide.earlyComp)}
-      ${unitList('academy-build-flex','Flex units',[...guide.levelUpUnits,...guide.maxCap,...flexAlternates],true)}
-      ${unitList('academy-build-alt','Alt builds',altBuilds)}`;
+      ${unitList('academy-build-flex','Flex units',guide.maxCap,true)}
+      ${unitList('academy-build-alt','Alt builds',guide.altBuilds)}`;
   }
   function renderBoard(){
     const liveGuide=Academy.currentGuide(state);
-    renderBuildPanel(liveGuide);
-    const guide=Academy.guide(state);overview.hidden=!guide;origin.hidden=!guide;if(!guide)return;
+    const guide=Academy.guide(state);
+    renderBuildPanel(liveGuide||guide);
+    overview.hidden=!guide;origin.hidden=!guide;if(!guide)return;
     const activePatch=state.activeComp?.patch;
     const current=Academy.live&&activePatch===Academy.snapshot.patch&&liveGuide;
     document.getElementById('board-source-status').textContent=current?'':`Saved plan${activePatch?' · Patch '+activePatch:''}`;
