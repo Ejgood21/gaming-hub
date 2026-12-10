@@ -33,7 +33,7 @@
     frame.src=url;
     site.showModal();
   }
-  for(const [id,url] of [['academy-home','https://tftacademy.com'],['metatft-home','https://www.metatft.com']]){
+  for(const [id,url] of [['academy-home','https://tftacademy.com/tierlist/comps'],['metatft-home','https://www.metatft.com']]){
     const button=document.getElementById(id);
     button.addEventListener('click',()=>openPage(url,button.textContent,'',true));
   }
