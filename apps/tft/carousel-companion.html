@@ -235,19 +235,26 @@
 .board-heading>.source-notice:empty{display:none}
 .academy-build{margin-bottom:10px}
 .academy-build h2{margin:0 0 8px;font-size:14px;color:#dbe5ef}
-.academy-build-augments,.academy-build-units{display:flex;align-items:center;flex-wrap:wrap;gap:5px;list-style:none;margin:0;padding:0}
-.academy-build-augments li,.academy-build-augments li>span{display:flex}
+.academy-build-augments,.academy-build-units{gap:6px;list-style:none;margin:0;padding:0}
+.academy-build-augments{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+.academy-build-units{display:flex;align-items:center;flex-wrap:wrap}
+.academy-build-augments li,.academy-build-units li{
+  display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;
+  padding:4px 6px;border-radius:4px;background:#20252b;color:#e0e8f2
+}
+.academy-build-units li,.academy-build-predecessors{flex-wrap:wrap}
+.academy-build-label{min-width:0;overflow-wrap:anywhere;font-size:15px;line-height:1.25}
 .academy-build-order{margin:5px 0 0;color:#d5c58c;font-size:12px;line-height:1.4}
 .academy-build section{margin-top:9px;padding-top:8px;border-top:1px solid #363739}
 .academy-build h3{margin:0 0 5px;font-size:11px;font-weight:650;color:#aeb9c6}
-.academy-build-units li{
-  display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;min-height:25px;
-  padding:2px 5px;border-radius:4px;background:#20252b;color:#e0e8f2;font-size:12px
+.academy-build-champion,.academy-build-predecessors{
+  display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%
 }
 .academy-build-predecessors{color:#aeb9c6;font-size:11px}
-.academy-build-champion,.academy-build-predecessors{display:inline-flex;align-items:center;gap:3px}
-.academy-build-champion .champ-icon{display:block;width:28px;height:28px;border-radius:4px}
-.academy-build-predecessors .champ-icon{width:21px;height:21px}
+.academy-build-augments :is(.augment-icon,.icon),.academy-build-champion :is(.champ-icon,.champ-fallback){
+  width:52px;height:52px;flex-shrink:0;border-radius:4px
+}
+.academy-build-predecessors :is(.champ-icon,.champ-fallback){width:42px;height:42px}
 .academy-build-units .item-icon{display:inline-flex}
 .academy-build-units .icon{width:21px;height:21px;border-radius:3px}
 .academy-tip+.academy-tip{border-top:1px solid #2b3949;margin-top:12px;padding-top:12px}
@@ -3964,10 +3971,13 @@ const AcademyUI=(() => {
 
     const {items,augments}=Academy.snapshot;
     const itemNames=new Map(items.map(item=>[item.apiName,item.name]));
-    const augmentNames=new Map(augments.map(augment=>[augment.apiName,augment.name]));
+    const augmentsById=new Map(augments.map(augment=>[augment.apiName,augment]));
     const recommended=guide.augments.slice(0,8).map(({apiName})=>{
-      const name=esc(augmentNames.get(apiName)||apiName);
-      return `<li title="${name}"><span role="img" aria-label="${name}">${augmentIcon(apiName)}</span></li>`;
+      const augment=augmentsById.get(apiName);
+      const name=augment?.name||apiName;
+      const description=augment?.description?.trim();
+      const tooltip=description?`${name}\n${description}`:name;
+      return `<li title="${esc(tooltip)}">${augmentIcon(apiName)}<span class="academy-build-label">${esc(name)}</span></li>`;
     }).join('');
     const typeOrder=guide.augmentTypes.map(type=>type[0].toUpperCase()+type.slice(1).toLowerCase()).join(' › ');
     const itemIcon=apiName=>{
@@ -3979,7 +3989,7 @@ const AcademyUI=(() => {
     };
     const portrait=apiName=>{
       const name=esc(champion({apiName}).name);
-      return `<span class="academy-build-champion" role="img" aria-label="${name}" title="${name}">${IconUI.champion(apiName)}</span>`;
+      return `<span class="academy-build-champion" title="${name}">${IconUI.champion(apiName)}<span class="academy-build-label">${name}</span></span>`;
     };
     const unitList=(id,label,units,showPredecessors=false)=>{
       if(!units.length)return '';
