@@ -32,10 +32,13 @@
 
     const {items,augments}=Academy.snapshot;
     const itemNames=new Map(items.map(item=>[item.apiName,item.name]));
-    const augmentNames=new Map(augments.map(augment=>[augment.apiName,augment.name]));
+    const augmentsById=new Map(augments.map(augment=>[augment.apiName,augment]));
     const recommended=guide.augments.slice(0,8).map(({apiName})=>{
-      const name=esc(augmentNames.get(apiName)||apiName);
-      return `<li title="${name}"><span role="img" aria-label="${name}">${augmentIcon(apiName)}</span></li>`;
+      const augment=augmentsById.get(apiName);
+      const name=augment?.name||apiName;
+      const description=augment?.description?.trim();
+      const tooltip=description?`${name}\n${description}`:name;
+      return `<li title="${esc(tooltip)}">${augmentIcon(apiName)}<span class="academy-build-label">${esc(name)}</span></li>`;
     }).join('');
     const typeOrder=guide.augmentTypes.map(type=>type[0].toUpperCase()+type.slice(1).toLowerCase()).join(' › ');
     const itemIcon=apiName=>{
@@ -47,7 +50,7 @@
     };
     const portrait=apiName=>{
       const name=esc(champion({apiName}).name);
-      return `<span class="academy-build-champion" role="img" aria-label="${name}" title="${name}">${IconUI.champion(apiName)}</span>`;
+      return `<span class="academy-build-champion" title="${name}">${IconUI.champion(apiName)}<span class="academy-build-label">${name}</span></span>`;
     };
     const unitList=(id,label,units,showPredecessors=false)=>{
       if(!units.length)return '';

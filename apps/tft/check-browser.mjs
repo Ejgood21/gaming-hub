@@ -705,13 +705,17 @@ async function replayCompIcons() {
     ...(guide.title==='Ahri Morgana'?{
       augmentTypes:['ITEMS','ECON','COMBAT'],
       levelUpUnits:[{apiName:'DA_18_Caitlyn',items:['DA_LastWhisper'],predecessors:['TFT_Flex_Lv9']}],
+      maxCap:[{apiName:'DA_18_Morgana',items:[],predecessors:['DA_18_Ahri','DA_18_Caitlyn']}],
       altBuilds:[...guide.altBuilds,{apiName:'DA_18_Morgana',items:['DA_JeweledGauntlet'],predecessors:['TFT_Flex_Lv10']}]
     }:{})
   }));
   const guide = guides.find(g=>g.title==='Ahri Morgana');
+  const withoutDescription = guide.augments.filter(augment=>!augment.disabled)[1].apiName;
+  const assets = {...academy,augments:academy.augments.map(augment=>augment.apiName===withoutDescription
+    ?{...augment,description:''}:augment)};
   for (const width of [390,1440]) {
     const page = await newPage(width);
-    await routeFixture(page,liveFixture({guides,allowOtherUnits:true}));
+    await routeFixture(page,liveFixture({guides,assets,allowOtherUnits:true}));
     await page.goto(origin);
     await page.locator('#academy-status').getByText(/^Live · Patch /).waitFor();
     await checkUnselected(page);
@@ -726,7 +730,7 @@ async function replayCompIcons() {
     await page.locator('[data-owned-quick="GuinsoosRageblade"]').click();
     await page.getByRole('button',{name:'Choose Ahri Morgana',exact:true}).click();
     await checkSelectedCompIcon(page,guide,academy);
-    await checkAcademyBuildPanel(page,guide,academy);
+    await checkAcademyBuildPanel(page,guide,assets);
     const pivot=await checkPivotCompIcon(page,guides,academy);
     await page.getByRole('button',{name:'Explore builds',exact:true}).click();
     await checkListedCompIcons(page,guides,academy);
@@ -737,10 +741,10 @@ async function replayCompIcons() {
     }));
     await page.getByRole('button',{name:'Refresh live data',exact:true}).click();
     await page.locator('#academy-status').getByText(/^Saved · Patch /).waitFor();
-    await checkAcademyBuildPanel(page,pivot,academy);
+    await checkAcademyBuildPanel(page,pivot,assets);
     await page.close();
     assert.deepEqual(errors,[]);
-    console.log(`${width} × 844 · unselected start, item-only paste, source dialogs, build portraits, Explore and saved build panel passed · zero console errors`);
+    console.log(`${width} × 844 · unselected start, item-only paste, source dialogs, build icons, labels and tooltips, Explore and saved build panel passed · zero console errors`);
   }
 }
 
@@ -751,8 +755,8 @@ async function checkUnselected(page) {
 }
 
 async function checkSourceDialogs(page) {
-  for (const [name,url] of [['TFTAcademy','https://tftacademy.com'],['MetaTFT','https://www.metatft.com']]) {
-    await page.route(url+'/',route=>route.fulfill({contentType:'text/html',body:'<input aria-label="Search">'}));
+  for (const [name,url] of [['TFTAcademy','https://tftacademy.com/tierlist/comps'],['MetaTFT','https://www.metatft.com']]) {
+    await page.route(new URL(url).href,route=>route.fulfill({contentType:'text/html',body:'<input aria-label="Search">'}));
     const button=page.getByRole('button',{name,exact:true});
     await button.click();
     const dialog=page.getByRole('dialog',{name,exact:true});
@@ -776,11 +780,18 @@ async function checkSourceDialogs(page) {
 async function checkAcademyBuildPanel(page, guide, {champions,items,augments}) {
   const panel = page.getByRole('region',{name:'Academy build',exact:true});
   await panel.scrollIntoViewIfNeeded();
-  const icons = panel.locator('.academy-build-augments li');
-  const names = new Map(augments.map(augment=>[augment.apiName,augment.name]));
+  const tiles = panel.locator('.academy-build-augments li');
+  const augmentsById = new Map(augments.map(augment=>[augment.apiName,augment]));
   const recommended=guide.augments.filter(augment=>!augment.disabled).slice(0,8);
-  assert.deepEqual(await icons.evaluateAll(rows=>rows.map(row=>row.title)),recommended.map(augment=>names.get(augment.apiName)));
-  assert.equal(await icons.locator('img.augment-icon').count(),recommended.length);
+  assert.deepEqual(await tiles.evaluateAll(rows=>rows.map(row=>[
+    row.querySelector('.academy-build-label').innerText,row.title
+  ])),recommended.map(({apiName})=>{
+    const augment=augmentsById.get(apiName);
+    const name=augment?.name||apiName;
+    const description=augment?.description?.slice(0,2000).trim();
+    return [name,description?`${name}\n${description}`:name];
+  }));
+  assert.equal(await tiles.locator('img.augment-icon').count(),recommended.length);
   if (guide.augmentTypes?.length) {
     assert.equal(await panel.locator('.academy-build-order').innerText(),
       guide.augmentTypes.map(type=>type[0].toUpperCase()+type.slice(1).toLowerCase()).join(' › '));
@@ -804,8 +815,8 @@ async function checkAcademyBuildPanel(page, guide, {champions,items,augments}) {
     const section = panel.getByRole('region',{name:label,exact:true});
     assert.equal(await section.count(),Number(units.length>0));
     assert.deepEqual(await section.locator('li').evaluateAll(rows=>rows.map(row=>[
-      row.querySelector(':scope > .academy-build-champion').title,
-      [...row.querySelectorAll('.academy-build-predecessors .academy-build-champion')].map(icon=>icon.title),
+      row.querySelector(':scope > .academy-build-champion .academy-build-label').innerText,
+      [...row.querySelectorAll('.academy-build-predecessors .academy-build-label')].map(label=>label.innerText),
       [...row.querySelectorAll('.item-icon')].map(icon=>icon.title)
     ])),units.map(unit=>{
       const predecessors = ['Flex units','Level-up units'].includes(label)
@@ -820,9 +831,17 @@ async function checkAcademyBuildPanel(page, guide, {champions,items,augments}) {
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('.academy-build img')).every(img=>img.naturalWidth>0));
   assert.ok(await panel.evaluate(element=>{
     const order = element.querySelector('.academy-build-order');
-    const iconTops = [...element.querySelectorAll('.academy-build-augments img')].map(img=>img.getBoundingClientRect().top);
-    return new Set(iconTops).size<=1 && (!order||order.offsetHeight<=parseFloat(getComputedStyle(order).lineHeight)+1) &&
-      element.getBoundingClientRect().right<=innerWidth;
+    const bounds = element.getBoundingClientRect();
+    const labelsFit = [...element.querySelectorAll('.academy-build-label')].every(label=>{
+      const icon = label.previousElementSibling.getBoundingClientRect();
+      const text = label.getBoundingClientRect();
+      const minIconSize = label.closest('.academy-build-predecessors') ? 40 : 50;
+      return icon.width>=minIconSize && icon.height>=minIconSize && text.left>=icon.right &&
+        text.top<icon.bottom && text.bottom>icon.top && text.right<=bounds.right &&
+        parseFloat(getComputedStyle(label).fontSize)>=15;
+    });
+    return labelsFit && (!order||order.offsetHeight<=parseFloat(getComputedStyle(order).lineHeight)+1) &&
+      element.scrollWidth<=element.clientWidth && bounds.right<=innerWidth;
   }));
 }
 
