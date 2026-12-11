@@ -9,9 +9,9 @@ export async function receiveItem(page, name, id) {
 
 export async function checkAdviceGoal(page, title) {
   assert.match(await page.locator('#goal-title').innerText(),new RegExp('^Goal: '+RegExp.escape(title)));
-  for (const id of ['queue-title','shopping-title']) {
-    assert.ok((await page.locator('#'+id).innerText()).endsWith(' · '+title));
-  }
+  const compHeading = await page.locator('#academy-build-title').innerText();
+  assert.equal(await page.locator('#queue-title').innerText(),'Build Queue');
+  assert.equal(await page.locator('#shopping-title').innerText(),'Carousel priorities');
   const firstTarget=await page.locator('#queue .qcard h3').first().innerText();
   assert.equal(await page.locator('#next-item-badge .next-item-name').innerText(),'Next: '+firstTarget);
   await page.getByRole('button',{name:'Augment choices',exact:true}).click();
@@ -23,7 +23,7 @@ export async function checkAdviceGoal(page, title) {
   const editor=page.locator('.plan-champions');
   if(await editor.getAttribute('open')===null)await editor.locator('summary').click();
   await editor.getByRole('button',{name:'Browse',exact:true}).click();
-  const shop=page.getByRole('dialog',{name:'Shop flags · '+title,exact:true});
+  const shop=page.getByRole('dialog',{name:'Shop flags · '+compHeading,exact:true});
   await shop.locator('.goal-shop-flag').first().waitFor();
   assert.ok((await shop.locator('.goal-shop-flag').evaluateAll(
     flags=>flags.map(flag=>flag.title))).every(name=>name===title));
@@ -64,7 +64,7 @@ export async function checkLiveHolderAdvice(page, width) {
   const emblem='Academy_DA_Arcanist19_Emblem';
   await receiveItem(page,'Arcanist Emblem',emblem);
   const verdict=await checkHolderCard(page,emblem,/^(?:Pivot to .+ with .+|.+ can hold this item (?:in|on the early board for) .+)$/);
-  assert.equal(await goal.innerText(),'Goal: '+initial);
+  assert.match(await goal.innerText(),new RegExp('^Goal: '+RegExp.escape(initial)+'(?: · |$)'));
   const pivot=verdict.getByRole('button',{name:/^Switch goal to /});
   const tier=await verdict.locator('.build-tier').innerText();
   const recommendsPivot=(await verdict.locator('h3').innerText()).startsWith('Pivot to ');

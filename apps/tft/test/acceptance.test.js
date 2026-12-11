@@ -74,6 +74,27 @@ test('Academy build data preserves augment order and flex predecessors through r
   for (const key of ['augmentTypes','levelUpUnits','maxCap']) assert.deepEqual(legacy[key],[]);
 });
 
+test('Academy comp headers count known traits on distinct final champions', async () => {
+  const m = model();
+  const coven = {id:'viov6rr0mjdao6b',apiName:'DA_18_Coven',name:'Coven'};
+  const emerald = {id:'1yxc01pqlzyji30',apiName:'DA_Emerald18',name:'Emerald Aspect'};
+  const source = guide('Ahri Morgana');
+  const ahri = source.finalComp.find(unit=>unit.apiName==='DA_18_Ahri');
+  const featured = {...source,finalComp:[...source.finalComp,ahri,{apiName:'Unknown',items:[]}]};
+  const refresh = await refreshLiveData(m,{fetchJSON:liveFixture({
+    guides:[featured],assets:{...academy,traits:[coven,emerald]},allowOtherUnits:true
+  })});
+  assert.equal(refresh.updated,true);
+  const snapshot = m.Academy.cleanSnapshot(JSON.parse(JSON.stringify(m.Academy.snapshot)));
+  m.Academy.useSnapshot(snapshot);
+  const [selected] = snapshot.guides;
+  assert.equal(m.Academy.compHeading(selected),'Ahri Morgana · 4-cost Fast 8 (Medium)');
+  assert.deepEqual(m.Academy.finalTraits(selected),[coven,emerald].map(trait=>({
+    ...trait,count:academy.champions.filter(champion=>source.finalComp.some(unit=>unit.apiName===champion.apiName)&&
+      champion.traits.includes(trait.id)).length
+  })).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name)));
+});
+
 test('a taken hero augment locks its active guide even when the rival has higher fit', () => {
   const {Academy, CompFinder, AugmentAdvisor, OfflineTracker} = model();
   const hero = {apiName:'DA_Renekton19_HeroAugment', name:'Lifeguard on Duty', stages:['2-1']};
@@ -733,7 +754,8 @@ test('A16: unexpected live Academy format leaves saved data and a notice', async
   }});
   assert.equal(result.updated, false);
   assert.match(result.notice, /changed its data format/);
-  assert.equal(requests.length, 6);
+  assert.equal(requests.length, 7);
+  assert.ok(requests.includes('https://tftacademy.com/api/assets/traits?set=18'));
   assert.ok(requests.includes('https://tftacademy.com/tierlist/comps/__data.json'));
   assert.equal(m.Academy.snapshot, academy);
   assert.ok(m.CompFinder.evaluate(plan(), guide('Caitlyn Hunters')).selectable);

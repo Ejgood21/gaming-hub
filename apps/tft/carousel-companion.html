@@ -226,15 +226,31 @@
 .topright :is(.actions,.game-actions,.site-actions)>button{font-size:12px;padding:8px 10px;min-height:36px}
 .wrap{padding-top:14px}
 .academy-bar{margin-top:0}
-.plan-overview{display:flex;flex-direction:column;position:static;gap:10px}
-.plan-overview[hidden],.academy-order[hidden]{display:none}
-.academy-order{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.academy-order #academy-priority{margin:0;flex:1;gap:6px}
-.academy-order #restore-academy{flex:0 0 auto;font-size:10px;padding:5px 7px;min-height:30px}
+.plan-overview{display:flex;flex-direction:column;position:static;gap:10px;margin-top:12px}
 .board-heading h2{display:flex;align-items:center;gap:7px;margin-right:auto}
-.board-heading>.source-notice:empty{display:none}
-.academy-build{margin-bottom:10px}
-.academy-build h2{margin:0 0 8px;font-size:14px;color:#dbe5ef}
+.academy-comp-header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 14px;align-items:center}
+.academy-comp-icon{position:relative}
+.academy-comp-icon .comp-icon{width:66px;height:72px;margin:0}
+.academy-comp-icon .comp-icon::before,.academy-comp-icon .comp-portrait{
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)
+}
+.academy-comp-icon .comp-icon::before{
+  content:'';position:absolute;inset:0;background:var(--comp-border)
+}
+.academy-comp-icon .comp-icon .comp-portrait{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);border:0}
+.academy-comp-icon .academy-tier{position:absolute;left:0;bottom:0}
+.academy-build h2{margin:0;font-size:22px;line-height:1.25;color:#edf2f3;overflow-wrap:anywhere}
+.comp-subtitle{color:#d5c58c;font-size:.8em;font-weight:650}
+.academy-guide-source{align-self:start;display:grid;justify-items:end;gap:3px;font-size:12px}
+.academy-guide-source a{color:#b3cae5;white-space:nowrap}
+.academy-guide-source .source-notice{color:#9ba6b3;font-size:10px}
+.academy-guide-source .source-notice:empty{display:none}
+.comp-traits{display:flex;flex-wrap:wrap;gap:5px;list-style:none;margin:7px 0 0;padding:0}
+.comp-traits li{
+  display:inline-flex;align-items:center;gap:5px;padding:2px 6px;border:1px solid #40464b;
+  border-radius:5px;background:#20252b;color:#e0e8f2;font-size:12px
+}
+.comp-traits .trait-icon{object-fit:contain}
 .academy-build-augments,.academy-build-units{gap:6px;list-style:none;margin:0;padding:0}
 .academy-build-augments{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
 .academy-build-units{display:flex;align-items:center;flex-wrap:wrap}
@@ -257,6 +273,21 @@
 .academy-build-predecessors :is(.champ-icon,.champ-fallback){width:42px;height:42px}
 .academy-build-units .item-icon{display:inline-flex}
 .academy-build-units .icon{width:21px;height:21px;border-radius:3px}
+.academy-build [aria-labelledby="academy-build-final"] .academy-build-units{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));align-items:stretch
+}
+.academy-build [aria-labelledby="academy-build-final"] li,
+.academy-build [aria-labelledby="academy-build-final"] .academy-build-champion{justify-content:center}
+.academy-build [aria-labelledby="academy-build-final"] li{align-content:start}
+.academy-build [aria-labelledby="academy-build-final"] .academy-build-champion{
+  flex-direction:column;width:100%;text-align:center
+}
+.academy-build [aria-labelledby="academy-build-final"] .academy-build-champion :is(.champ-icon,.champ-fallback){
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)
+}
+.academy-build-rows.has-side{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px}
+.academy-build #academy-priority{margin:0}
+#academy-tips{margin-top:10px}
 .academy-tip+.academy-tip{border-top:1px solid #2b3949;margin-top:12px;padding-top:12px}
 .academy-tip h3{font-size:12px;font-weight:650;color:#e0e8f2;margin:0 0 5px}
 .academy-tip p{font-size:12px;line-height:1.6;color:#b8c8dc;white-space:pre-line;margin:0}
@@ -282,7 +313,7 @@
 .qcard .qtop{cursor:grab}
 .qcard .qtop button{cursor:pointer}
 .qcard .qtop .queue-grip{cursor:grab}
-@media(max-width:680px){.topbar{padding:12px;gap:12px}.brand h1{font-size:20px}.topright{width:100%}.topright .actions{justify-content:flex-end}.topright :is(.actions,.game-actions)>button{padding:7px 10px}.wrap{padding-top:10px}.qtop{gap:5px}.academy-order{gap:7px}}
+@media(max-width:680px){.topbar{padding:12px;gap:12px}.brand h1{font-size:20px}.topright{width:100%}.topright .actions{justify-content:flex-end}.topright :is(.actions,.game-actions)>button{padding:7px 10px}.wrap{padding-top:10px}.qtop{gap:5px}}
 
 .source-notice { color: #f0dca1; }
 .finder-empty { color: var(--muted); }
@@ -347,9 +378,9 @@
 }
 
 /* Keep the augment chooser and carousel near the top. */
-.wrap{max-width:1240px}
+.wrap{max-width:1420px}
 .workspace{display:block}
-.topbar{padding-inline:max(24px,calc((100% - 1168px)/2))}
+.topbar{padding-inline:max(24px,calc((100% - 1372px)/2))}
 #comp-fit{display:flex;align-items:center;flex-wrap:wrap;gap:5px 9px;margin-top:5px;color:var(--muted);font-size:12px;font-weight:500;letter-spacing:0}
 .completed-portrait{width:21px;height:21px}
 #app-title .comp-icon{margin-right:7px}
@@ -389,8 +420,10 @@
 .augment-priority small{font-size:11px;font-weight:400}
 .academy-bar{margin-top:16px}
 .pivot-section{margin:0 0 16px}
-.plan-queue,.plan-overview{grid-row:auto}
 .climb-plan{min-width:0}
+.plan-tools{min-width:0}
+.build-queue{min-width:0;margin-top:12px}
+.climb-layout.exploring-plan :is(.build-queue,.positioning-panel,.tips-panel){display:none}
 .component-heading{padding:10px 12px}
 .component-heading h2{font-size:15px}
 .component-rail .benchgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -398,13 +431,22 @@
 
 @media(min-width:1360px){
   .shoppinglist:has(.decision-need){
-    grid-auto-flow:row;grid-template-columns:repeat(8,minmax(0,1fr))
+    grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(92px,1fr))
   }
   .shopping .decision-need{grid-template-columns:11px 22px minmax(0,1fr) 19px}
 }
+@media(min-width:850px){
+  .academy-build-augments{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
 @media(min-width:1120px){
-  .climb-layout{display:grid;grid-template-columns:minmax(0,1fr) 244px;gap:16px;align-items:start}
-  .component-rail{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  .climb-layout{
+    display:grid;grid-template-columns:minmax(0,1fr) clamp(310px,24vw,352px);
+    grid-template-rows:max-content 1fr;grid-template-areas:"intro tools" "guide tools";
+    column-gap:16px;align-items:start
+  }
+  .climb-plan{grid-area:intro}
+  .plan-overview{grid-area:guide;margin-top:0}
+  .plan-tools{grid-area:tools}
 }
 @media(max-width:1119px){
   body{--owned-strip-max-height:76px}
@@ -435,6 +477,9 @@
   .topright :is(.actions,.game-actions)>button{min-height:34px;font-size:11px;padding:5px 8px}
   .shoppinglist:has(.decision-need){grid-auto-columns:124px}
   .shoppingfoot{display:none}
+  .academy-comp-header{grid-template-columns:auto minmax(0,1fr)}
+  .academy-guide-source{grid-column:2;justify-items:start}
+  .academy-build-rows.has-side{grid-template-columns:minmax(0,1fr);gap:0}
 }
 
 .explore-owned>.owned-emblem{
@@ -580,6 +625,28 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
       if(!requireLive)return this.guide(plan);
       return this.snapshot.guides.find(g=>g.id===(plan.activeComp?.id||plan.activeComp?.guide?.id));
     },
+    compSubtitle(guide){
+      const style=guide?.style?.trim().replace(/\b(\d+)-cost\b/i,'$1-cost');
+      const difficulty=guide?.difficulty?.trim().toLowerCase().replace(/^./,letter=>letter.toUpperCase());
+      return [style,difficulty&&`(${difficulty})`].filter(Boolean).join(' ');
+    },
+    compHeading(guide){
+      return [guide.title,this.compSubtitle(guide)].filter(Boolean).join(' · ');
+    },
+    finalTraits(guide){
+      const snapshot=this.snapshot.set===guide.set?this.snapshot:ACADEMY_BUNDLED.set===guide.set?ACADEMY_BUNDLED:null;
+      if(!snapshot?.traits?.length)return [];
+      const champions=new Map(snapshot.champions.map(champion=>[champion.apiName,champion]));
+      const counts=new Map();
+      for(const apiName of new Set(guide.finalComp.map(unit=>unit.apiName))){
+        for(const trait of new Set(champions.get(apiName)?.traits)){
+          counts.set(trait,(counts.get(trait)||0)+1);
+        }
+      }
+      return snapshot.traits.filter(trait=>counts.has(trait.id))
+        .map(trait=>({...trait,count:counts.get(trait.id)}))
+        .sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
+    },
     secondaryTier(guide){
       if(guide.tier!=='X')return null;
       const {set,patch}=this.snapshot;
@@ -673,7 +740,7 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
       const emblems=items.filter(i=>i.type==='emblems'&&finalItems.has(i.apiName));
       return emblems.length===1?{type:'emblem',id:emblems[0].apiName}:null;
     },
-    normalize(nodes,championData,itemData,augmentData){
+    normalize(nodes,championData,itemData,augmentData,traits){
       const guides=nodes.find(n=>Array.isArray(n?.guides))?.guides;
       if(!guides?.length||!Array.isArray(championData?.champions)||!Array.isArray(itemData?.items))throw new Error('The live tierlist could not be read. Your saved snapshot is still available.');
       const set=Math.max(...guides.map(g=>Number(g.set)||0));
@@ -682,7 +749,7 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
         patch:String(nodes.find(n=>n?.patch)?.patch||''),set,source:academySource,sourceUpdated,
         curatedAt:null,schemaVersion:1,fetchedAt:new Date().toISOString(),
         guides:guides.filter(g=>g.isPublic&&Number(g.set)===set&&Array.isArray(g.finalComp)),
-        champions:championData.champions,items:itemData.items,augments:augmentData?.augments
+        champions:championData.champions,items:itemData.items,augments:augmentData?.augments,traits
       });
       return snapshot;
     },
@@ -703,9 +770,13 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
       }));
       const guides=snapshot.guides.map(g=>this.cleanGuide(g,items,champions)).filter(Boolean);
       if(!guides.length)throw new Error('Unexpected or empty tierlist data.');
+      const traits=(Array.isArray(snapshot.traits)?snapshot.traits:[])
+        .filter(trait=>typeof trait?.id==='string'&&typeof trait.name==='string'&&trait.name.trim()&&
+          (trait.set==null||Number(trait.set)===snapshot.set))
+        .map(({id,apiName,name})=>({id,apiName:typeof apiName==='string'?apiName:'',name}));
       return {patch:snapshot.patch,set:snapshot.set,source:academySource,sourceUpdated:String(snapshot.sourceUpdated||snapshot.updated||''),
         curatedAt:snapshot.curatedAt||null,schemaVersion:1,fetchedAt:snapshot.fetchedAt,
-        guides,champions,items,augments:this.cleanAugments(snapshot.augments)};
+        guides,champions,items,augments:this.cleanAugments(snapshot.augments),traits};
     },
     useSnapshot(snapshot){
       this.itemMap.clear();
@@ -2909,7 +2980,11 @@ function verificationUnit(guides, champions) {
 async function refreshAcademy(academy, {fetchJSON, set, compactMeta, signal = AbortSignal.timeout(liveTimeout)}) {
   try {
     const get = (path, mode) => getJSON(fetchJSON, academyHost + path, signal, mode);
-    const readAssets = gameSet => Promise.all(assetKinds.map(kind => get(`/api/assets/${kind}?set=${gameSet}`)));
+    const readAssets = gameSet => Promise.all([
+      ...assetKinds.map(kind => get(`/api/assets/${kind}?set=${gameSet}`)),
+      getJSON(fetchJSON, `${academyHost}/api/assets/traits?set=${gameSet}`,
+        AbortSignal.any([signal, AbortSignal.timeout(3000)])).catch(() => null)
+    ]);
     const previous = academy.snapshot;
     const previousUnit = verificationUnit(previous.guides, previous.champions);
     const initialAssets = readAssets(previous.set).catch(error => error);
@@ -2928,7 +3003,7 @@ async function refreshAcademy(academy, {fetchJSON, set, compactMeta, signal = Ab
     const currentGuides = guides.filter(guide => Number(guide.set) === guideSet);
     const assets = guideSet === previous.set ? await initialAssets : await readAssets(guideSet);
     if (assets instanceof Error) throw assets;
-    const [champions, items, augments] = assets;
+    const [champions, items, augments, traitData] = assets;
     for (const [kind, assets] of Object.entries({champions, items, augments})) {
       if (!Array.isArray(assets?.[kind]) || !assets[kind].length ||
           assets[kind].some(asset => asset.set != null && Number(asset.set) !== guideSet)) {
@@ -2951,8 +3026,10 @@ async function refreshAcademy(academy, {fetchJSON, set, compactMeta, signal = Ab
         !guideUpdateMatchesPatch(String(sourceUpdated).replace(' ', 'T'), meta.overall, meta.patch)) {
       throw new Error('Academy and MetaTFT patches could not be matched');
     }
+    const traits = Array.isArray(traitData?.traits) && traitData.traits.length
+      ? traitData.traits : guideSet === previous.set ? previous.traits : [];
     const snapshot = academy.normalize([{guides: currentGuides, patch: meta.patch, lastUpdated: sourceUpdated}],
-      champions, items, augments);
+      champions, items, augments, traits);
     const stats = compactMeta(meta.overall, meta.items, meta.patch);
     signal.throwIfAborted();
     return {updated: true, snapshot, stats};
@@ -3209,12 +3286,44 @@ const componentRail=`<aside class="component-rail panel" aria-label="Component b
   </button>
   <div id="bench" class="benchgrid"></div>
 </aside>`;
-document.getElementById('app').innerHTML=`<header class="topbar"><div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 2 29 9v14l-13 7L3 23V9Z" stroke="currentColor" stroke-width="1.8"/><path d="m16 8 7 4v8l-7 4-7-4v-8Z" stroke="currentColor" stroke-width="1.8"/></svg><div><h1 id="app-title">Carousel</h1><div id="comp-fit" hidden></div></div></div><div class="topright"><div class="actions"><div class="site-actions"><button id="academy-home" type="button" class="quiet" aria-haspopup="dialog">TFTAcademy</button><button id="metatft-home" type="button" class="quiet" aria-haspopup="dialog">MetaTFT</button></div><button data-action="undo" id="undo" class="quiet" disabled>↶ Undo</button><div class="game-actions"><button id="paste-comp" type="button" class="quiet" aria-haspopup="dialog">Paste a comp</button><button data-action="reset" class="quiet">New game</button></div></div></div></header><main class="wrap"><div id="storage-warning"></div><div class="climb-layout"><div class="climb-plan"><div class="workspace"><section class="centercol" aria-labelledby="queue-title"><div class="queuehead"><div><h2 id="queue-title">Build Queue</h2></div></div><p id="queue-drag-help" class="visuallyhidden">Press Space to move, use the arrow keys to reorder, then press Enter to drop or Escape to cancel.</p><div id="queue"></div><div id="completed"></div></section><aside class="rightcol panel shopping" aria-labelledby="shopping-title"><div class="panelhead"><h2 id="shopping-title">Carousel priorities</h2></div><p class="shoppingintro">The components your builds still need.</p><p id="next-item-badge" class="next-item-badge" hidden></p><div id="shopping" class="shoppinglist"></div><div class="shoppingfoot">Got one = carousel · ★ Pin to put first</div></aside></div></div>${componentRail}</div><footer class="footer"><span id="saved">Saved in this browser</span><span>Recipes · Patch ${esc(DATA.patch)} · <a href="https://tftacademy.com/api/assets/items?set=${DATA.set}" target="_blank" rel="noopener">${esc(DATA.source)}</a></span></footer></main><div class="toast" id="toast" role="status" aria-live="polite"></div>`;
+document.getElementById('app').innerHTML=`
+<header class="topbar">
+  <div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 2 29 9v14l-13 7L3 23V9Z" stroke="currentColor" stroke-width="1.8"/><path d="m16 8 7 4v8l-7 4-7-4v-8Z" stroke="currentColor" stroke-width="1.8"/></svg><div><h1 id="app-title">Carousel</h1><div id="comp-fit" hidden></div></div></div>
+  <div class="topright"><div class="actions">
+    <div class="site-actions"><button id="academy-home" type="button" class="quiet" aria-haspopup="dialog">TFTAcademy</button><button id="metatft-home" type="button" class="quiet" aria-haspopup="dialog">MetaTFT</button></div>
+    <button data-action="undo" id="undo" class="quiet" disabled>↶ Undo</button>
+    <div class="game-actions"><button id="paste-comp" type="button" class="quiet" aria-haspopup="dialog">Paste a comp</button><button data-action="reset" class="quiet">New game</button></div>
+  </div></div>
+</header>
+<main class="wrap">
+  <div id="storage-warning"></div>
+  <div class="climb-layout">
+    <div class="climb-plan">
+      <p id="goal-title" class="goal-title"></p>
+      <div class="workspace">
+        <aside class="rightcol panel shopping" aria-labelledby="shopping-title">
+          <div class="panelhead"><h2 id="shopping-title">Carousel priorities</h2></div>
+          <p class="shoppingintro">The components your builds still need.</p>
+          <p id="next-item-badge" class="next-item-badge" hidden></p><div id="shopping" class="shoppinglist"></div>
+          <div class="shoppingfoot">Got one = carousel · ★ Pin to put first</div>
+        </aside>
+      </div>
+    </div>
+    <div class="plan-tools">
+      ${componentRail}
+      <section class="build-queue" aria-labelledby="queue-title">
+        <div class="queuehead"><div><h2 id="queue-title">Build Queue</h2></div></div>
+        <p id="queue-drag-help" class="visuallyhidden">Press Space to move, use the arrow keys to reorder, then press Enter to drop or Escape to cancel.</p>
+        <div id="queue"></div><div id="completed"></div>
+      </section>
+    </div>
+    <section class="plan-overview" aria-label="TFTAcademy guide" hidden></section>
+  </div>
+  <footer class="footer"><span id="saved">Saved in this browser</span><span>Recipes · Patch ${esc(DATA.patch)} · <a href="https://tftacademy.com/api/assets/items?set=${DATA.set}" target="_blank" rel="noopener">${esc(DATA.source)}</a></span></footer>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>`;
 const componentToggle=document.getElementById('component-toggle');
-const goalTitle=document.createElement('p');
-goalTitle.id='goal-title';
-goalTitle.className='goal-title';
-document.querySelector('.climb-plan').prepend(goalTitle);
+const goalTitle=document.getElementById('goal-title');
 componentToggle.addEventListener('click',()=>{
  componentToggle.setAttribute('aria-expanded',String(componentToggle.getAttribute('aria-expanded')==='false'));
 });
@@ -3222,10 +3331,9 @@ function render(){
  const focus=document.activeElement?.dataset.focus;
  QueueOrder.ensure(state);
  const guide=CompFinder.goalGuide(state),goalPlan=CompFinder.goalPlan(state);
- const title=guide?.title||state.activeComp?.title;
+ const selected=guide||Academy.guide(state);
+ const title=selected?Academy.compHeading(selected):state.activeComp?.title;
  goalTitle.textContent=guide?`Goal: ${title}`:title?`Goal: ${title} — current data unavailable`:'No comp selected';
- document.getElementById('queue-title').textContent=guide?`Build Queue · ${title}`:'Build Queue';
- document.getElementById('shopping-title').textContent=guide?`Carousel priorities · ${title}`:'Carousel priorities';
  const a=Tracker.allocate(goalPlan,DATA.items),done=state.queue.filter(q=>q.done);
  const goalUids=new Set(a.rows.map(q=>q.uid));
  const manual=Tracker.allocate({...state,queue:state.queue.filter(q=>!q.done&&!goalUids.has(q.uid))},DATA.items);
@@ -3472,18 +3580,14 @@ const AcademyUI=(() => {
     }
     reference.querySelector('summary').textContent=`${Academy.live?'Live Academy tier list':'Saved Academy tier list'} · Set ${s.set} · Patch ${s.patch}`;
   }
-  const priority=document.createElement('div');priority.id='academy-priority';priority.className='academy-priority';priority.hidden=true;
-  document.querySelector('.queuehead').before(priority);
-  function drawPriority(){
-    const current=CompFinder.goalGuide(state),list=current?Academy.priorities(current):[];priority.hidden=!list.length;
-    priority.innerHTML=list.length?'<span>Academy priority</span>'+list.map((p,n)=>`${n?'<span aria-hidden="true">›</span>':''}<span class="academy-priority-item" title="${esc(byId[p.id]?.name||p.id)}" aria-label="${n+1}. ${esc(byId[p.id]?.name||p.id)}">${icon(p.id)}${p.component?`<small>${esc(shortNames[p.id]||byId[p.id]?.name||p.id)}</small>`:''}</span>`).join(''):'';
-  }
   const oldRender=render;render=function(){
     oldRender();
     const guide=Academy.currentGuide(state)||Academy.guide(state);
-    const title=state.activeComp?.title||'Carousel';
-    document.getElementById('app-title').innerHTML=(guide?IconUI.comp(guide):'')+esc(title);
-    status();drawPriority();
+    const title=guide?.title||state.activeComp?.title||'Carousel',subtitle=Academy.compSubtitle(guide);
+    document.getElementById('app-title').innerHTML=(guide?IconUI.comp(guide):'')+
+      `<span class="comp-name">${esc(title)}</span>`+
+      (subtitle?`<span class="comp-subtitle"> · ${esc(subtitle)}</span>`:'');
+    status();
   };
   function plannedSet(){
     try{return Academy.decodeCode(state.activeComp?.code).set;}catch{return undefined;}
@@ -3938,16 +4042,20 @@ const AcademyUI=(() => {
 })();
 
 (() => {
-  const center=document.querySelector('.centercol'),queueColumn=document.createElement('div');queueColumn.className='plan-queue';
-  while(center.firstChild)queueColumn.append(center.firstChild);center.append(queueColumn);
-  const overview=document.createElement('aside');overview.className='plan-overview';overview.setAttribute('aria-label','Academy build progress and advice');center.append(overview);
-  overview.innerHTML='<section class="board-panel panel"><div class="board-heading"><h2 id="final-board-title">Final board</h2><span id="board-source-status" class="source-notice"></span><a id="board-source" target="_blank" rel="noopener noreferrer">Academy original ↗</a></div><div id="position-board"></div><div class="board-legend"><span>○ Planned</span><span>◐ Components ready</span><span>✓ Completed</span><span>↔ Changed</span></div><div id="board-extras"></div></section><details class="tips-panel panel"><summary>Academy tips</summary><div id="academy-tips"></div></details>';
-  const buildPanel=document.createElement('section');
-  buildPanel.className='board-panel academy-build panel';
-  buildPanel.setAttribute('aria-labelledby','academy-build-title');
-  buildPanel.hidden=true;
-  queueColumn.querySelector('.queuehead').before(buildPanel);
-  const origin=document.createElement('div');origin.className='academy-order';origin.innerHTML='<button id="restore-academy" class="quiet">Reset to Academy plan</button>';overview.prepend(origin);origin.prepend(document.getElementById('academy-priority'));
+  const overview=document.querySelector('.plan-overview');
+  overview.innerHTML=`
+    <section class="board-panel academy-build panel" aria-label="Academy build"></section>
+    <section class="board-panel positioning-panel panel" aria-labelledby="final-board-title">
+      <div class="board-heading">
+        <h2 id="final-board-title">Positioning Example</h2>
+        <button id="restore-academy" class="quiet">Reset to Academy plan</button>
+      </div>
+      <div id="position-board"></div>
+      <div class="board-legend"><span>○ Planned</span><span>◐ Components ready</span><span>✓ Completed</span><span>↔ Changed</span></div>
+      <div id="board-extras"></div>
+    </section>
+    <details class="tips-panel panel" open><summary>Academy tips</summary><div id="academy-tips"></div></details>`;
+  const buildPanel=overview.querySelector('.academy-build');
   document.getElementById('restore-academy').addEventListener('click',()=>mutate(()=>PlanAdvisor.restoreAcademy(state),'Academy targets restored. Inventory kept.'));
   if(state.activeComp&&!state.activeComp.guide){const g=Academy.guide(state);if(g){state.activeComp.guide=Academy.cleanGuide(g);save();}}
   let assignmentUid='';
@@ -3962,11 +4070,11 @@ const AcademyUI=(() => {
   document.addEventListener('click',e=>{const b=e.target.closest('[data-assign-holder]');if(b)openHolder(b.dataset.assignHolder);});
   const champion=(unit)=>Academy.snapshot.champions.find(c=>c.apiName===unit.apiName)||{cost:1,name:unit.apiName.replace(/^DA_/,'')};
   const flexLevel=apiName=>/^TFT_Flex_Lv(\d+)$/.exec(apiName)?.[1];
-  let displayedGuide;
+  let displayedGuide,displayedSnapshot;
   function renderBuildPanel(guide){
-    if(guide===displayedGuide)return;
+    if(guide===displayedGuide&&Academy.snapshot===displayedSnapshot)return;
     displayedGuide=guide;
-    buildPanel.hidden=!guide;
+    displayedSnapshot=Academy.snapshot;
     if(!guide){buildPanel.innerHTML='';return;}
 
     const {items,augments}=Academy.snapshot;
@@ -4002,28 +4110,68 @@ const AcademyUI=(() => {
       }).join('');
       return `<section aria-labelledby="${id}"><h3 id="${id}">${label}</h3><ul class="academy-build-units" role="list">${rows}</ul></section>`;
     };
-    buildPanel.innerHTML=`<h2 id="academy-build-title">Academy build</h2>
+    const traits=Academy.finalTraits(guide).map(({apiName,name,count})=>{
+      const iconUrl=apiName?'https://assets.tftacademy.com/traits/'+encodeURIComponent(apiName)+'.webp':'';
+      return `<li title="${esc(name)} · ${count}">
+        ${iconUrl?`<img class="trait-icon" src="${esc(iconUrl)}" alt="${esc(name)}" width="22" height="22">`:''}
+        <span ${iconUrl?'hidden':''}>${esc(name)}</span><b>${count}</b>
+      </li>`;
+    }).join('');
+    const priority=Academy.priorities(guide).map(({id,component},n)=>{
+      const name=esc(byId[id].name);
+      return `${n?'<span aria-hidden="true">›</span>':''}<span class="academy-priority-item" title="${name}" aria-label="${n+1}. ${name}">${icon(id)}${component?`<small>${esc(shortNames[id]||byId[id].name)}</small>`:''}</span>`;
+    }).join('');
+    const subtitle=Academy.compSubtitle(guide);
+    const flex=unitList('academy-build-flex','Flex Units',guide.maxCap,true);
+    const alternatives=unitList('academy-build-alt','Alt Builds',guide.altBuilds);
+    const levelUp=unitList('academy-build-level-up','Level-up units',guide.levelUpUnits,true);
+    buildPanel.innerHTML=`
+      <header class="academy-comp-header">
+        <div class="academy-comp-icon">
+          ${IconUI.comp(guide)}<span class="academy-tier tier-${esc(guide.tier)}">${esc(guide.tier)}</span>
+        </div>
+        <div class="academy-comp-heading">
+          <h2 id="academy-build-title"><span class="comp-name">${esc(guide.title)}</span>${subtitle?`<span class="comp-subtitle"> · ${esc(subtitle)}</span>`:''}</h2>
+          ${traits?`<ul class="comp-traits" aria-label="Final comp traits" role="list">${traits}</ul>`:''}
+        </div>
+        <div class="academy-guide-source">
+          <a id="board-source" target="_blank" rel="noopener noreferrer">Academy original ↗</a>
+          <span id="board-source-status" class="source-notice"></span>
+        </div>
+      </header>
+      ${unitList('academy-build-final','Final Comp',guide.finalComp)}
+      <div class="academy-build-rows${flex||alternatives||levelUp?' has-side':''}">
+        <div>
+          ${unitList('academy-build-early','Early Units',guide.earlyComp)}
+          ${priority?`<section aria-labelledby="academy-priority-title">
+            <h3 id="academy-priority-title">Item Priority</h3>
+            <div id="academy-priority" class="academy-priority">${priority}</div>
+          </section>`:''}
+        </div>
+        ${flex||alternatives||levelUp?`<div class="academy-build-side">${flex}${alternatives}${levelUp}</div>`:''}
+      </div>
       ${recommended||typeOrder?`<section aria-labelledby="academy-build-augment-title">
         <h3 id="academy-build-augment-title">Augments</h3>
         ${recommended?`<ol class="academy-build-augments" aria-label="Recommended augments" role="list">${recommended}</ol>`:''}
         ${typeOrder?`<p class="academy-build-order" title="Augment type order">${esc(typeOrder)}</p>`:''}
-      </section>`:''}
-      ${unitList('academy-build-level-up','Level-up units',guide.levelUpUnits,true)}
-      ${unitList('academy-build-early','Early units',guide.earlyComp)}
-      ${unitList('academy-build-flex','Flex units',guide.maxCap,true)}
-      ${unitList('academy-build-alt','Alt builds',guide.altBuilds)}`;
+      </section>`:''}`;
   }
+  buildPanel.addEventListener('error',event=>{
+    const image=event.target;
+    if(!image.classList.contains('trait-icon'))return;
+    image.hidden=true;
+    image.nextElementSibling.hidden=false;
+  },true);
   function renderBoard(){
     const liveGuide=Academy.currentGuide(state);
     const guide=Academy.guide(state);
     renderBuildPanel(liveGuide||guide);
-    overview.hidden=!guide;origin.hidden=!guide;if(!guide)return;
+    overview.hidden=!guide;if(!guide)return;
     const activePatch=state.activeComp?.patch;
     const current=Academy.live&&activePatch===Academy.snapshot.patch&&liveGuide;
     document.getElementById('board-source-status').textContent=current?'':`Saved plan${activePatch?' · Patch '+activePatch:''}`;
     document.getElementById('restore-academy').disabled=!liveGuide;
     const source=document.getElementById('board-source'),sourceGuide=liveGuide||guide;
-    document.getElementById('final-board-title').innerHTML=IconUI.comp(sourceGuide)+'Final board';
     source.href='https://tftacademy.com/tierlist/comps'+(sourceGuide.compSlug?'/'+encodeURIComponent(sourceGuide.compSlug):'');
     source.setAttribute('aria-label','View original '+guide.title+' guide on TFT Academy (opens in a new tab)');
     const holders=Academy.equipment(state),allocated=Tracker.allocate(state,DATA.items),rows=new Map(allocated.rows.map(q=>[q.uid,q]));
@@ -4044,7 +4192,7 @@ const AcademyUI=(() => {
     document.getElementById('position-board').innerHTML=Array.from({length:4},(_,r)=>`<div class="hex-row">${Array.from({length:7},(_,c)=>cell(occupied.get(r*7+c))).join('')}</div>`).join('')+(unplaced.length?'<div class="unplaced-units"><small>Position not supplied by Academy</small>'+unplaced.map(cell).join('')+'</div>':'');
     const extras=state.queue.filter(q=>q.done&&!names.has(holders.get(q.uid)));
     document.getElementById('board-extras').innerHTML=extras.length?'<span>Assign completed items</span>'+extras.map(q=>`<button data-assign-holder="${q.uid}" title="Assign ${esc(byId[q.item].name)} to a champion">${icon(q.item)}<span>${q.champion?IconUI.championLabel(q.champion):'Choose holder'}</span></button>`).join(''):'';
-    const tips=[{stage:'Build',tip:guide.augmentsTip||''},...[2,3,4].map(n=>({stage:'Stage '+n,tip:(guide.tips||[]).find(t=>String(t.stage).match(/\d+/)?.[0]===String(n))?.tip||''}))];
+    const tips=[{stage:'General Tips',tip:sourceGuide.augmentsTip||''},...[2,3,4].map(n=>({stage:'Stage '+n,tip:(sourceGuide.tips||[]).find(t=>String(t.stage).match(/\d+/)?.[0]===String(n))?.tip||''}))];
     document.getElementById('academy-tips').innerHTML=tips.map(t=>`<section class="academy-tip"><h3>${esc(t.stage)}</h3><p>${esc(t.tip||'No tip provided.')}</p></section>`).join('');
   }
 
@@ -4098,7 +4246,7 @@ const DialogDismiss = {
   </div>
   <p id="finder-tier-notice" class="finder-note"></p><div class="finder-list-heading"><strong></strong></div><div id="comp-suggestions"></div><button id="finder-more" class="quiet"></button>
   <details class="finder-method"><summary>How this is ranked</summary><p>Builds are ranked by Academy tier and how well they fit what you have, with Academy builds for your emblems first.</p></details>`;
-  document.querySelector('.plan-queue').prepend(panel);
+  document.querySelector('.workspace').prepend(panel);
   const exploreInputs=panel.querySelector('.explore-inputs');
   const boardEditor=exploreInputs.querySelector('.explore-board');
   const planEditor=document.createElement('details');
@@ -4217,7 +4365,7 @@ const DialogDismiss = {
     const comp=state.activeComp?.id||'';if(comp!==lastComp){exploring=false;lastComp=comp;}
     panel.hidden=!!state.activeComp&&!exploring;mode.hidden=!state.activeComp;mode.textContent=exploring?'Back to plan':'Explore builds';mode.setAttribute('aria-pressed',String(exploring));
     unitsDialog.querySelector('h2').textContent=CompFinder.goalGuide(state)
-      ?`Shop flags · ${state.activeComp.title}`:'Your champions · live goal unavailable';
+      ?`Shop flags · ${Academy.compHeading(CompFinder.goalGuide(state))}`:'Your champions · live goal unavailable';
     planEditor.hidden=!panel.hidden;
     const editorParent=panel.hidden?planEditor:exploreInputs;
     if(boardEditor.parentElement!==editorParent){
@@ -4225,7 +4373,7 @@ const DialogDismiss = {
       else exploreInputs.prepend(boardEditor);
     }
     if(!metaOnly)drawBoard();
-    document.querySelector('.centercol').classList.toggle('exploring-plan',!!state.activeComp&&exploring);
+    document.querySelector('.climb-layout').classList.toggle('exploring-plan',!!state.activeComp&&exploring);
     alternatives.hidden=!state.activeComp;
     const current=Academy.currentGuide(state),guide=current||Academy.guide(state);
     const tierOnly=!CompFinder.fitInputs(state).length;

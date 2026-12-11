@@ -224,15 +224,31 @@
 .topright :is(.actions,.game-actions,.site-actions)>button{font-size:12px;padding:8px 10px;min-height:36px}
 .wrap{padding-top:14px}
 .academy-bar{margin-top:0}
-.plan-overview{display:flex;flex-direction:column;position:static;gap:10px}
-.plan-overview[hidden],.academy-order[hidden]{display:none}
-.academy-order{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.academy-order #academy-priority{margin:0;flex:1;gap:6px}
-.academy-order #restore-academy{flex:0 0 auto;font-size:10px;padding:5px 7px;min-height:30px}
+.plan-overview{display:flex;flex-direction:column;position:static;gap:10px;margin-top:12px}
 .board-heading h2{display:flex;align-items:center;gap:7px;margin-right:auto}
-.board-heading>.source-notice:empty{display:none}
-.academy-build{margin-bottom:10px}
-.academy-build h2{margin:0 0 8px;font-size:14px;color:#dbe5ef}
+.academy-comp-header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 14px;align-items:center}
+.academy-comp-icon{position:relative}
+.academy-comp-icon .comp-icon{width:66px;height:72px;margin:0}
+.academy-comp-icon .comp-icon::before,.academy-comp-icon .comp-portrait{
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)
+}
+.academy-comp-icon .comp-icon::before{
+  content:'';position:absolute;inset:0;background:var(--comp-border)
+}
+.academy-comp-icon .comp-icon .comp-portrait{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);border:0}
+.academy-comp-icon .academy-tier{position:absolute;left:0;bottom:0}
+.academy-build h2{margin:0;font-size:22px;line-height:1.25;color:#edf2f3;overflow-wrap:anywhere}
+.comp-subtitle{color:#d5c58c;font-size:.8em;font-weight:650}
+.academy-guide-source{align-self:start;display:grid;justify-items:end;gap:3px;font-size:12px}
+.academy-guide-source a{color:#b3cae5;white-space:nowrap}
+.academy-guide-source .source-notice{color:#9ba6b3;font-size:10px}
+.academy-guide-source .source-notice:empty{display:none}
+.comp-traits{display:flex;flex-wrap:wrap;gap:5px;list-style:none;margin:7px 0 0;padding:0}
+.comp-traits li{
+  display:inline-flex;align-items:center;gap:5px;padding:2px 6px;border:1px solid #40464b;
+  border-radius:5px;background:#20252b;color:#e0e8f2;font-size:12px
+}
+.comp-traits .trait-icon{object-fit:contain}
 .academy-build-augments,.academy-build-units{gap:6px;list-style:none;margin:0;padding:0}
 .academy-build-augments{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
 .academy-build-units{display:flex;align-items:center;flex-wrap:wrap}
@@ -255,6 +271,21 @@
 .academy-build-predecessors :is(.champ-icon,.champ-fallback){width:42px;height:42px}
 .academy-build-units .item-icon{display:inline-flex}
 .academy-build-units .icon{width:21px;height:21px;border-radius:3px}
+.academy-build [aria-labelledby="academy-build-final"] .academy-build-units{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));align-items:stretch
+}
+.academy-build [aria-labelledby="academy-build-final"] li,
+.academy-build [aria-labelledby="academy-build-final"] .academy-build-champion{justify-content:center}
+.academy-build [aria-labelledby="academy-build-final"] li{align-content:start}
+.academy-build [aria-labelledby="academy-build-final"] .academy-build-champion{
+  flex-direction:column;width:100%;text-align:center
+}
+.academy-build [aria-labelledby="academy-build-final"] .academy-build-champion :is(.champ-icon,.champ-fallback){
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)
+}
+.academy-build-rows.has-side{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px}
+.academy-build #academy-priority{margin:0}
+#academy-tips{margin-top:10px}
 .academy-tip+.academy-tip{border-top:1px solid #2b3949;margin-top:12px;padding-top:12px}
 .academy-tip h3{font-size:12px;font-weight:650;color:#e0e8f2;margin:0 0 5px}
 .academy-tip p{font-size:12px;line-height:1.6;color:#b8c8dc;white-space:pre-line;margin:0}
@@ -280,7 +311,7 @@
 .qcard .qtop{cursor:grab}
 .qcard .qtop button{cursor:pointer}
 .qcard .qtop .queue-grip{cursor:grab}
-@media(max-width:680px){.topbar{padding:12px;gap:12px}.brand h1{font-size:20px}.topright{width:100%}.topright .actions{justify-content:flex-end}.topright :is(.actions,.game-actions)>button{padding:7px 10px}.wrap{padding-top:10px}.qtop{gap:5px}.academy-order{gap:7px}}
+@media(max-width:680px){.topbar{padding:12px;gap:12px}.brand h1{font-size:20px}.topright{width:100%}.topright .actions{justify-content:flex-end}.topright :is(.actions,.game-actions)>button{padding:7px 10px}.wrap{padding-top:10px}.qtop{gap:5px}}
 
 .source-notice { color: #f0dca1; }
 .finder-empty { color: var(--muted); }
@@ -345,9 +376,9 @@
 }
 
 /* Keep the augment chooser and carousel near the top. */
-.wrap{max-width:1240px}
+.wrap{max-width:1420px}
 .workspace{display:block}
-.topbar{padding-inline:max(24px,calc((100% - 1168px)/2))}
+.topbar{padding-inline:max(24px,calc((100% - 1372px)/2))}
 #comp-fit{display:flex;align-items:center;flex-wrap:wrap;gap:5px 9px;margin-top:5px;color:var(--muted);font-size:12px;font-weight:500;letter-spacing:0}
 .completed-portrait{width:21px;height:21px}
 #app-title .comp-icon{margin-right:7px}
@@ -387,8 +418,10 @@
 .augment-priority small{font-size:11px;font-weight:400}
 .academy-bar{margin-top:16px}
 .pivot-section{margin:0 0 16px}
-.plan-queue,.plan-overview{grid-row:auto}
 .climb-plan{min-width:0}
+.plan-tools{min-width:0}
+.build-queue{min-width:0;margin-top:12px}
+.climb-layout.exploring-plan :is(.build-queue,.positioning-panel,.tips-panel){display:none}
 .component-heading{padding:10px 12px}
 .component-heading h2{font-size:15px}
 .component-rail .benchgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -396,13 +429,22 @@
 
 @media(min-width:1360px){
   .shoppinglist:has(.decision-need){
-    grid-auto-flow:row;grid-template-columns:repeat(8,minmax(0,1fr))
+    grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(92px,1fr))
   }
   .shopping .decision-need{grid-template-columns:11px 22px minmax(0,1fr) 19px}
 }
+@media(min-width:850px){
+  .academy-build-augments{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
 @media(min-width:1120px){
-  .climb-layout{display:grid;grid-template-columns:minmax(0,1fr) 244px;gap:16px;align-items:start}
-  .component-rail{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  .climb-layout{
+    display:grid;grid-template-columns:minmax(0,1fr) clamp(310px,24vw,352px);
+    grid-template-rows:max-content 1fr;grid-template-areas:"intro tools" "guide tools";
+    column-gap:16px;align-items:start
+  }
+  .climb-plan{grid-area:intro}
+  .plan-overview{grid-area:guide;margin-top:0}
+  .plan-tools{grid-area:tools}
 }
 @media(max-width:1119px){
   body{--owned-strip-max-height:76px}
@@ -433,6 +475,9 @@
   .topright :is(.actions,.game-actions)>button{min-height:34px;font-size:11px;padding:5px 8px}
   .shoppinglist:has(.decision-need){grid-auto-columns:124px}
   .shoppingfoot{display:none}
+  .academy-comp-header{grid-template-columns:auto minmax(0,1fr)}
+  .academy-guide-source{grid-column:2;justify-items:start}
+  .academy-build-rows.has-side{grid-template-columns:minmax(0,1fr);gap:0}
 }
 
 .explore-owned>.owned-emblem{

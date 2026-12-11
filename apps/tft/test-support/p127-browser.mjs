@@ -22,7 +22,9 @@ function readCompIcons(containers) {
     const sticker = icon.querySelector('.comp-sticker');
     const artwork = icon.querySelector('.comp-portrait');
     return {
-      border: getComputedStyle(artwork).borderTopColor,
+      border: container.classList.contains('academy-comp-icon')
+        ? getComputedStyle(icon,'::before').backgroundColor : getComputedStyle(artwork).borderTopColor,
+      hex: container.classList.contains('academy-comp-icon'),
       borderWidth: getComputedStyle(artwork).borderTopWidth,
       sticker: sticker && [sticker.title,sticker.querySelector('svg > path').getAttribute('fill')],
       glyph: sticker?.querySelector('svg > path + path')?.getAttribute('d'),
@@ -36,7 +38,7 @@ function verifyIcon(icon,guide,bundled) {
   assert.ok(guide);
   assert.ok(icon,`${guide.title} needs a comp icon`);
   assert.equal(icon.border,borders.get(guide.style)||'rgb(192, 192, 192)',guide.title);
-  assert.equal(icon.borderWidth,'2px',guide.title);
+  assert.equal(icon.borderWidth,icon.hex?'0px':'2px',guide.title);
   assert.deepEqual(icon.sticker,stickers.get(guide.sticker)||null,guide.title);
   if (icon.sticker) assert.ok(icon.glyph,guide.title);
   if (guide.sticker===2 || guide.sticker===3) {
@@ -72,7 +74,7 @@ export async function checkListedCompIcons(page,guides,bundled) {
 }
 
 export async function checkSelectedCompIcon(page,guide,bundled) {
-  for (const selector of ['#app-title','#final-board-title']) {
+  for (const selector of ['#app-title','.academy-comp-icon']) {
     const heading = page.locator(selector);
     await heading.waitFor();
     const [icon] = await heading.evaluateAll(readCompIcons);

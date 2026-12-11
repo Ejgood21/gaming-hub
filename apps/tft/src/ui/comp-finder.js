@@ -26,7 +26,7 @@
   </div>
   <p id="finder-tier-notice" class="finder-note"></p><div class="finder-list-heading"><strong></strong></div><div id="comp-suggestions"></div><button id="finder-more" class="quiet"></button>
   <details class="finder-method"><summary>How this is ranked</summary><p>Builds are ranked by Academy tier and how well they fit what you have, with Academy builds for your emblems first.</p></details>`;
-  document.querySelector('.plan-queue').prepend(panel);
+  document.querySelector('.workspace').prepend(panel);
   const exploreInputs=panel.querySelector('.explore-inputs');
   const boardEditor=exploreInputs.querySelector('.explore-board');
   const planEditor=document.createElement('details');
@@ -145,7 +145,7 @@
     const comp=state.activeComp?.id||'';if(comp!==lastComp){exploring=false;lastComp=comp;}
     panel.hidden=!!state.activeComp&&!exploring;mode.hidden=!state.activeComp;mode.textContent=exploring?'Back to plan':'Explore builds';mode.setAttribute('aria-pressed',String(exploring));
     unitsDialog.querySelector('h2').textContent=CompFinder.goalGuide(state)
-      ?`Shop flags · ${state.activeComp.title}`:'Your champions · live goal unavailable';
+      ?`Shop flags · ${Academy.compHeading(CompFinder.goalGuide(state))}`:'Your champions · live goal unavailable';
     planEditor.hidden=!panel.hidden;
     const editorParent=panel.hidden?planEditor:exploreInputs;
     if(boardEditor.parentElement!==editorParent){
@@ -153,7 +153,7 @@
       else exploreInputs.prepend(boardEditor);
     }
     if(!metaOnly)drawBoard();
-    document.querySelector('.centercol').classList.toggle('exploring-plan',!!state.activeComp&&exploring);
+    document.querySelector('.climb-layout').classList.toggle('exploring-plan',!!state.activeComp&&exploring);
     alternatives.hidden=!state.activeComp;
     const current=Academy.currentGuide(state),guide=current||Academy.guide(state);
     const tierOnly=!CompFinder.fitInputs(state).length;

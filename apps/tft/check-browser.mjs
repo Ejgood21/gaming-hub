@@ -19,10 +19,12 @@ const require = createRequire(import.meta.url);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const liveFixture = require('./test-support/live-fixture');
 const academy = require('./data/academy-18.3b.json');
+const core = require('./data/core-items.json');
 const emblems = require('./test-support/p111-live-emblems.json');
 const rankReplay = require('./test-support/p113-live-rank.json');
 const {apFast9, mamawood, covenElise, solarEclipse, currentUnits, darkRitual} = require('./test-support/p16-comps');
 const origin = 'https://carousel.test';
+const liveOrigin = process.env.TFT_LIVE_PAGE_URL || origin;
 let fixture = liveFixture({omitAcademyPatch:true,allowOtherUnits:true,guides:academy.guides.map(guide =>
   guide.title === 'Aphelios Elderwood' ? {...guide,tier:'X'} : guide
 )});
@@ -286,16 +288,16 @@ async function replayFixtures() {
   assert.equal(await alternate.isVisible(),false);
   await choose('Ahri Morgana');
   await alternate.getByRole('heading',{name:'A better fit for your game',exact:true}).waitFor();
-  const before = await page.locator('#app-title').textContent();
+  const before = await page.locator('#app-title .comp-name').textContent();
   const pivotAction = alternate.getByRole('button',{name:/^Pivot to /});
   const next = (await pivotAction.textContent()).replace(/^Pivot to /,'');
   assert.notEqual(next,before);
   await pivotAction.click();
-  assert.equal(await page.locator('#app-title').textContent(),next);
+  assert.equal(await page.locator('#app-title .comp-name').textContent(),next);
   assert.equal(await owned('B.F. Sword').textContent(),'1');
   assert.equal(await page.locator('#completed .completeitem[aria-label^="Guinsoo"]').count(),1);
   await page.locator('#undo').click();
-  assert.equal(await page.locator('#app-title').textContent(),before);
+  assert.equal(await page.locator('#app-title .comp-name').textContent(),before);
   await pivotAction.waitFor();
 
   const azirRammus=academy.guides.find(g=>g.title==='Azir Rammus');
@@ -506,7 +508,7 @@ async function replayFixtures() {
   await page.locator(`[data-option-value="${darkRitual}"]`).click();
   assert.deepEqual(await suggestion('Coven Elise').locator('.academy-tier').allTextContents(),['X · Unlocked','B · Patch 18.7']);
   await alternate.getByRole('button',{name:'Pivot to Coven Elise',exact:true}).click();
-  assert.equal(await page.locator('#app-title').textContent(),'Coven Elise');
+  assert.equal(await page.locator('#app-title .comp-name').textContent(),'Coven Elise');
   await page.getByRole('button',{name:'Pin Tear of the Goddess',exact:true}).click();
   await page.getByRole('button',{name:'Got one Tear of the Goddess from carousel',exact:true}).click();
   assert.equal(await owned('Tear of the Goddess').textContent(),'1');
@@ -711,8 +713,16 @@ async function replayCompIcons() {
   }));
   const guide = guides.find(g=>g.title==='Ahri Morgana');
   const withoutDescription = guide.augments.filter(augment=>!augment.disabled)[1].apiName;
-  const assets = {...academy,augments:academy.augments.map(augment=>augment.apiName===withoutDescription
-    ?{...augment,description:''}:augment)};
+  const assets = {
+    ...academy,
+    augments:academy.augments.map(augment=>augment.apiName===withoutDescription
+      ?{...augment,description:''}:augment),
+    traits:[
+      {id:'viov6rr0mjdao6b',apiName:'DA_18_Coven',name:'Coven'},
+      {id:'f02xuuo4xpx0urv',apiName:'DA_18_Vanguard',name:'Vanguard'},
+      {id:'1yxc01pqlzyji30',apiName:'DA_Emerald18',name:'Emerald Aspect'}
+    ]
+  };
   for (const width of [390,1440]) {
     const page = await newPage(width);
     await routeFixture(page,liveFixture({guides,assets,allowOtherUnits:true}));
@@ -731,6 +741,9 @@ async function replayCompIcons() {
     await page.getByRole('button',{name:'Choose Ahri Morgana',exact:true}).click();
     await checkSelectedCompIcon(page,guide,academy);
     await checkAcademyBuildPanel(page,guide,assets);
+    const missingIcon = page.getByAltText('Emerald Aspect',{exact:true});
+    await missingIcon.dispatchEvent('error');
+    assert.ok(await page.locator('.comp-traits').getByText('Emerald Aspect',{exact:true}).isVisible());
     const pivot=await checkPivotCompIcon(page,guides,academy);
     await page.getByRole('button',{name:'Explore builds',exact:true}).click();
     await checkListedCompIcons(page,guides,academy);
@@ -777,9 +790,25 @@ async function checkSourceDialogs(page) {
   }
 }
 
-async function checkAcademyBuildPanel(page, guide, {champions,items,augments}) {
+async function checkAcademyBuildPanel(page, guide, {champions,items,augments,traits=[]}) {
   const panel = page.getByRole('region',{name:'Academy build',exact:true});
   await panel.scrollIntoViewIfNeeded();
+  const style = guide.style?.replace(/-Cost/i,'-cost');
+  const difficulty = guide.difficulty && guide.difficulty[0]+guide.difficulty.slice(1).toLowerCase();
+  const subtitle = [style,difficulty&&`(${difficulty})`].filter(Boolean).join(' ');
+  const heading = [guide.title,subtitle].filter(Boolean).join(' · ');
+  assert.equal(await panel.locator('h2').innerText(),heading);
+  assert.equal(await page.locator('#app-title').innerText(),heading);
+  assert.equal(await panel.locator('.academy-comp-icon .academy-tier').innerText(),guide.tier);
+  assert.equal(await page.locator('.tips-panel').evaluate(tips=>tips.open),true);
+  assert.deepEqual(await page.locator('#academy-tips h3').allTextContents(),['General Tips','Stage 2','Stage 3','Stage 4']);
+  const roster = new Set(guide.finalComp.map(unit=>unit.apiName));
+  const expectedTraits = traits.map(({id,name})=>[name,champions.filter(unit=>
+    roster.has(unit.apiName)&&unit.traits?.includes(id)).length]).filter(([,count])=>count)
+    .sort(([name,count],[otherName,otherCount])=>otherCount-count||name.localeCompare(otherName));
+  assert.deepEqual(await panel.locator('.comp-traits li').evaluateAll(rows=>rows.map(row=>[
+    row.title.split(' · ')[0],Number(row.querySelector('b').textContent)
+  ])),expectedTraits);
   const tiles = panel.locator('.academy-build-augments li');
   const augmentsById = new Map(augments.map(augment=>[augment.apiName,augment]));
   const recommended=guide.augments.filter(augment=>!augment.disabled).slice(0,8);
@@ -798,17 +827,19 @@ async function checkAcademyBuildPanel(page, guide, {champions,items,augments}) {
   }
 
   const championNames = new Map(champions.map(unit=>[unit.apiName,unit.name]));
-  const itemNames = new Map(items.map(item=>[item.apiName,item.name]));
+  const itemKey = name => name.toLowerCase().replace(/[^a-z0-9]/g,'');
+  const coreNames = new Map(core.items.map(item=>[itemKey(item.name),item.name]));
+  const itemNames = new Map(items.map(item=>[item.apiName,coreNames.get(itemKey(item.name))||item.name]));
   const sections = [
-    ['Level-up units',guide.levelUpUnits||[]],
-    ['Early units',guide.earlyComp],
-    ['Flex units',guide.maxCap||[]],
-    ['Alt builds',guide.altBuilds]
+    ['Final Comp',guide.finalComp],
+    ['Early Units',guide.earlyComp],
+    ['Flex Units',guide.maxCap||[]],
+    ['Alt Builds',guide.altBuilds],
+    ['Level-up units',guide.levelUpUnits||[]]
   ];
-  const headings = [
-    ...(recommended.length||guide.augmentTypes?.length?['Augments']:[]),
-    ...sections.filter(([,units])=>units.length).map(([label])=>label)
-  ];
+  const headings = sections.filter(([,units])=>units.length).map(([label])=>label);
+  if (await panel.locator('#academy-priority').count()) headings.splice(guide.earlyComp.length?2:1,0,'Item Priority');
+  if (recommended.length||guide.augmentTypes?.length) headings.push('Augments');
   assert.deepEqual(await panel.locator('h3').allTextContents(),headings);
   assert.equal(await panel.evaluate(element=>element.closest('details, [role="tabpanel"]')),null);
   for (const [label, units] of sections) {
@@ -819,16 +850,16 @@ async function checkAcademyBuildPanel(page, guide, {champions,items,augments}) {
       [...row.querySelectorAll('.academy-build-predecessors .academy-build-label')].map(label=>label.innerText),
       [...row.querySelectorAll('.item-icon')].map(icon=>icon.title)
     ])),units.map(unit=>{
-      const predecessors = ['Flex units','Level-up units'].includes(label)
+      const predecessors = ['Flex Units','Level-up units'].includes(label)
         ?(unit.predecessors||[]).filter(id=>!id.startsWith('TFT_Flex_Lv')).map(id=>championNames.get(id))
         :[];
-      return [championNames.get(unit.apiName),predecessors,unit.items.map(id=>itemNames.get(id))];
+      return [championNames.get(unit.apiName),predecessors,unit.items.map(id=>itemNames.get(id)||id)];
     }));
     assert.equal(await section.locator('li > .academy-build-champion img').count(),units.length);
   }
   await checkItemIcons(panel.locator('.item-icon'));
   assert.equal(await panel.getByRole('button').count(),0);
-  await page.waitForFunction(()=>Array.from(document.querySelectorAll('.academy-build img')).every(img=>img.naturalWidth>0));
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('.academy-build-augments img, .academy-build-units img')).every(img=>img.naturalWidth>0));
   assert.ok(await panel.evaluate(element=>{
     const order = element.querySelector('.academy-build-order');
     const bounds = element.getBoundingClientRect();
@@ -836,12 +867,28 @@ async function checkAcademyBuildPanel(page, guide, {champions,items,augments}) {
       const icon = label.previousElementSibling.getBoundingClientRect();
       const text = label.getBoundingClientRect();
       const minIconSize = label.closest('.academy-build-predecessors') ? 40 : 50;
-      return icon.width>=minIconSize && icon.height>=minIconSize && text.left>=icon.right &&
-        text.top<icon.bottom && text.bottom>icon.top && text.right<=bounds.right &&
+      const labelAligned = label.closest('[aria-labelledby="academy-build-final"]')
+        ? text.top>=icon.bottom
+        : text.left>=icon.right && text.top<icon.bottom && text.bottom>icon.top;
+      return icon.width>=minIconSize && icon.height>=minIconSize && labelAligned && text.right<=bounds.right &&
         parseFloat(getComputedStyle(label).fontSize)>=15;
     });
     return labelsFit && (!order||order.offsetHeight<=parseFloat(getComputedStyle(order).lineHeight)+1) &&
       element.scrollWidth<=element.clientWidth && bounds.right<=innerWidth;
+  }));
+  await page.evaluate(()=>scrollTo(0,0));
+  assert.ok(await page.evaluate(()=>{
+    const bounds=selector=>document.querySelector(selector).getBoundingClientRect();
+    const bench=bounds('.component-rail'),queue=bounds('.build-queue'),carousel=bounds('.shopping');
+    const guide=bounds('.academy-build'),board=bounds('.positioning-panel'),tips=bounds('.tips-panel');
+    const toolPlacement=innerWidth>=1120
+      ? carousel.right<=bench.left&&bench.left===queue.left&&bench.bottom<=queue.top&&queue.top<innerHeight
+      : carousel.bottom<=queue.top&&queue.bottom<=guide.top&&bench.bottom<=innerHeight;
+    const side=document.querySelector('.academy-build-side');
+    const early=document.getElementById('academy-build-early');
+    const guidePlacement=!side||!early||innerWidth<=680||side.getBoundingClientRect().left>early.getBoundingClientRect().left;
+    return toolPlacement&&guidePlacement&&carousel.bottom<=guide.top&&guide.bottom<=board.top&&
+      board.bottom<=tips.top&&document.documentElement.scrollWidth<=innerWidth;
   }));
 }
 
@@ -933,7 +980,7 @@ async function replayLive() {
       if (hostname==='tftacademy.com') academyResponses.set(pathname+search,response);
       if (hostname==='api-hc.metatft.com' && pathname.endsWith('/unit_detail_items')) metaItems.push(response);
     });
-    await page.goto(origin);
+    await page.goto(liveOrigin);
     const status = page.locator('#academy-status');
     const warning = page.locator('#live-data-warning');
     await status.getByText(/^(Live|Saved) · Patch /).waitFor({timeout:25000});
@@ -967,7 +1014,8 @@ async function replayLive() {
     const {champions} = await championResponse.json();
     const {items} = await academyResponses.get(`/api/assets/items?set=${set}`).json();
     const {augments} = await academyResponses.get(`/api/assets/augments?set=${set}`).json();
-    const assets = {champions,items,augments};
+    const {traits} = await academyResponses.get(`/api/assets/traits?set=${set}`).json();
+    const assets = {champions,items,augments,traits};
     const hexByUnit = new Map(champions.filter(unit=>unit.hexIndex && unit.traits?.length &&
       unit.apiName!=='TFT16_AnnieTibbers').map(unit=>[unit.apiName,unit.hexIndex.toUpperCase().padStart(3,'0').slice(0,3)]));
     const canImport = g => g.finalComp.some(unit=>unit.items?.length) &&
@@ -987,7 +1035,7 @@ async function replayLive() {
       assert.match(await page.locator('#comp-feedback').innerText(),/^[1-9]\d* targets/,
         (await warning.getAttribute('title'))||undefined);
       assert.equal(await page.locator('#team-code-dialog[open]').count(),0);
-      assert.equal(await page.locator('#app-title').innerText(),guide.title);
+      assert.equal(await page.locator('#app-title .comp-name').innerText(),guide.title);
       return teamCode;
     };
     const teamCode = await importGuide(guide);
@@ -1059,7 +1107,7 @@ async function replayLive() {
       await checkAnchorLockAndInventory(page,heroGuide,vayne,lifeguard,holder,['Vayne','Graves','Yorick','Gnar','Pyke']);
       console.log(`${width} × 844 · Live Renekton lock over Vayne Graves and current inventory passed`);
     }
-    const fullBuild = vayne || guides.find(g=>canImport(g) && g.earlyComp?.length &&
+    const fullBuild = guides.find(guide=>guide.title==='Beach Beats') || vayne || guides.find(g=>canImport(g) && g.earlyComp?.length &&
       (g.levelUpUnits?.length || g.maxCap?.length) && g.altBuilds?.length);
     assert.ok(fullBuild,'Missing a live guide with early units, flex units, and alt builds');
     await importGuide(fullBuild);
@@ -1070,7 +1118,7 @@ async function replayLive() {
     if(set===19)assert.ok(luckyKayle,'Missing the live Lucky Kayle guide');
     if(luckyKayle){
       const holderPage=await newPage(width,process.env.TFT_BROWSER_IGNORE_HTTPS_ERRORS==='1');
-      await holderPage.goto(origin);
+      await holderPage.goto(liveOrigin);
       await checkLuckyKayleHolder(holderPage,luckyKayle,champions);
       await holderPage.close();
     }

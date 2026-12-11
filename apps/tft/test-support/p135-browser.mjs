@@ -10,7 +10,7 @@ export async function chooseHolderGoal(page, title) {
   const choose=page.getByRole('button',{name:`Choose ${title}`,exact:true});
   if(!await choose.count())await page.locator('#finder-more').click();
   await choose.click();
-  assert.equal(await page.locator('#goal-title').innerText(),`Goal: ${title}`);
+  assert.match(await page.locator('#goal-title').innerText(),new RegExp('^Goal: '+RegExp.escape(title)+'(?: · |$)'));
 }
 
 async function checkPickerLayout(dialog, popupId, actionId) {
@@ -84,7 +84,7 @@ export async function checkNoItemHolder(page, guide) {
   await chooseHolderGoal(page,guide.title);
   await page.getByRole('button',{name:'Open Morgana item builds',exact:true}).click();
   const reference=page.locator('#meta-reference');
-  await reference.locator('#reference-results [data-reference-filter="GuinsoosRageblade"]').waitFor();
+  await reference.locator('#reference-results [data-reference-filter="GuinsoosRageblade"]').first().waitFor();
   await reference.getByRole('button',{name:'Close builds',exact:true}).click();
 
   await receiveItem(page,'Rageblade',rageblade);

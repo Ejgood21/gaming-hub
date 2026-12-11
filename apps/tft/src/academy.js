@@ -43,6 +43,28 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
       if(!requireLive)return this.guide(plan);
       return this.snapshot.guides.find(g=>g.id===(plan.activeComp?.id||plan.activeComp?.guide?.id));
     },
+    compSubtitle(guide){
+      const style=guide?.style?.trim().replace(/\b(\d+)-cost\b/i,'$1-cost');
+      const difficulty=guide?.difficulty?.trim().toLowerCase().replace(/^./,letter=>letter.toUpperCase());
+      return [style,difficulty&&`(${difficulty})`].filter(Boolean).join(' ');
+    },
+    compHeading(guide){
+      return [guide.title,this.compSubtitle(guide)].filter(Boolean).join(' · ');
+    },
+    finalTraits(guide){
+      const snapshot=this.snapshot.set===guide.set?this.snapshot:ACADEMY_BUNDLED.set===guide.set?ACADEMY_BUNDLED:null;
+      if(!snapshot?.traits?.length)return [];
+      const champions=new Map(snapshot.champions.map(champion=>[champion.apiName,champion]));
+      const counts=new Map();
+      for(const apiName of new Set(guide.finalComp.map(unit=>unit.apiName))){
+        for(const trait of new Set(champions.get(apiName)?.traits)){
+          counts.set(trait,(counts.get(trait)||0)+1);
+        }
+      }
+      return snapshot.traits.filter(trait=>counts.has(trait.id))
+        .map(trait=>({...trait,count:counts.get(trait.id)}))
+        .sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
+    },
     secondaryTier(guide){
       if(guide.tier!=='X')return null;
       const {set,patch}=this.snapshot;
@@ -136,7 +158,7 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
       const emblems=items.filter(i=>i.type==='emblems'&&finalItems.has(i.apiName));
       return emblems.length===1?{type:'emblem',id:emblems[0].apiName}:null;
     },
-    normalize(nodes,championData,itemData,augmentData){
+    normalize(nodes,championData,itemData,augmentData,traits){
       const guides=nodes.find(n=>Array.isArray(n?.guides))?.guides;
       if(!guides?.length||!Array.isArray(championData?.champions)||!Array.isArray(itemData?.items))throw new Error('The live tierlist could not be read. Your saved snapshot is still available.');
       const set=Math.max(...guides.map(g=>Number(g.set)||0));
@@ -145,7 +167,7 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
         patch:String(nodes.find(n=>n?.patch)?.patch||''),set,source:academySource,sourceUpdated,
         curatedAt:null,schemaVersion:1,fetchedAt:new Date().toISOString(),
         guides:guides.filter(g=>g.isPublic&&Number(g.set)===set&&Array.isArray(g.finalComp)),
-        champions:championData.champions,items:itemData.items,augments:augmentData?.augments
+        champions:championData.champions,items:itemData.items,augments:augmentData?.augments,traits
       });
       return snapshot;
     },
@@ -166,9 +188,13 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
       }));
       const guides=snapshot.guides.map(g=>this.cleanGuide(g,items,champions)).filter(Boolean);
       if(!guides.length)throw new Error('Unexpected or empty tierlist data.');
+      const traits=(Array.isArray(snapshot.traits)?snapshot.traits:[])
+        .filter(trait=>typeof trait?.id==='string'&&typeof trait.name==='string'&&trait.name.trim()&&
+          (trait.set==null||Number(trait.set)===snapshot.set))
+        .map(({id,apiName,name})=>({id,apiName:typeof apiName==='string'?apiName:'',name}));
       return {patch:snapshot.patch,set:snapshot.set,source:academySource,sourceUpdated:String(snapshot.sourceUpdated||snapshot.updated||''),
         curatedAt:snapshot.curatedAt||null,schemaVersion:1,fetchedAt:snapshot.fetchedAt,
-        guides,champions,items,augments:this.cleanAugments(snapshot.augments)};
+        guides,champions,items,augments:this.cleanAugments(snapshot.augments),traits};
     },
     useSnapshot(snapshot){
       this.itemMap.clear();

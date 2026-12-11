@@ -15,12 +15,44 @@ const componentRail=`<aside class="component-rail panel" aria-label="Component b
   </button>
   <div id="bench" class="benchgrid"></div>
 </aside>`;
-document.getElementById('app').innerHTML=`<header class="topbar"><div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 2 29 9v14l-13 7L3 23V9Z" stroke="currentColor" stroke-width="1.8"/><path d="m16 8 7 4v8l-7 4-7-4v-8Z" stroke="currentColor" stroke-width="1.8"/></svg><div><h1 id="app-title">Carousel</h1><div id="comp-fit" hidden></div></div></div><div class="topright"><div class="actions"><div class="site-actions"><button id="academy-home" type="button" class="quiet" aria-haspopup="dialog">TFTAcademy</button><button id="metatft-home" type="button" class="quiet" aria-haspopup="dialog">MetaTFT</button></div><button data-action="undo" id="undo" class="quiet" disabled>↶ Undo</button><div class="game-actions"><button id="paste-comp" type="button" class="quiet" aria-haspopup="dialog">Paste a comp</button><button data-action="reset" class="quiet">New game</button></div></div></div></header><main class="wrap"><div id="storage-warning"></div><div class="climb-layout"><div class="climb-plan"><div class="workspace"><section class="centercol" aria-labelledby="queue-title"><div class="queuehead"><div><h2 id="queue-title">Build Queue</h2></div></div><p id="queue-drag-help" class="visuallyhidden">Press Space to move, use the arrow keys to reorder, then press Enter to drop or Escape to cancel.</p><div id="queue"></div><div id="completed"></div></section><aside class="rightcol panel shopping" aria-labelledby="shopping-title"><div class="panelhead"><h2 id="shopping-title">Carousel priorities</h2></div><p class="shoppingintro">The components your builds still need.</p><p id="next-item-badge" class="next-item-badge" hidden></p><div id="shopping" class="shoppinglist"></div><div class="shoppingfoot">Got one = carousel · ★ Pin to put first</div></aside></div></div>${componentRail}</div><footer class="footer"><span id="saved">Saved in this browser</span><span>Recipes · Patch ${esc(DATA.patch)} · <a href="https://tftacademy.com/api/assets/items?set=${DATA.set}" target="_blank" rel="noopener">${esc(DATA.source)}</a></span></footer></main><div class="toast" id="toast" role="status" aria-live="polite"></div>`;
+document.getElementById('app').innerHTML=`
+<header class="topbar">
+  <div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 2 29 9v14l-13 7L3 23V9Z" stroke="currentColor" stroke-width="1.8"/><path d="m16 8 7 4v8l-7 4-7-4v-8Z" stroke="currentColor" stroke-width="1.8"/></svg><div><h1 id="app-title">Carousel</h1><div id="comp-fit" hidden></div></div></div>
+  <div class="topright"><div class="actions">
+    <div class="site-actions"><button id="academy-home" type="button" class="quiet" aria-haspopup="dialog">TFTAcademy</button><button id="metatft-home" type="button" class="quiet" aria-haspopup="dialog">MetaTFT</button></div>
+    <button data-action="undo" id="undo" class="quiet" disabled>↶ Undo</button>
+    <div class="game-actions"><button id="paste-comp" type="button" class="quiet" aria-haspopup="dialog">Paste a comp</button><button data-action="reset" class="quiet">New game</button></div>
+  </div></div>
+</header>
+<main class="wrap">
+  <div id="storage-warning"></div>
+  <div class="climb-layout">
+    <div class="climb-plan">
+      <p id="goal-title" class="goal-title"></p>
+      <div class="workspace">
+        <aside class="rightcol panel shopping" aria-labelledby="shopping-title">
+          <div class="panelhead"><h2 id="shopping-title">Carousel priorities</h2></div>
+          <p class="shoppingintro">The components your builds still need.</p>
+          <p id="next-item-badge" class="next-item-badge" hidden></p><div id="shopping" class="shoppinglist"></div>
+          <div class="shoppingfoot">Got one = carousel · ★ Pin to put first</div>
+        </aside>
+      </div>
+    </div>
+    <div class="plan-tools">
+      ${componentRail}
+      <section class="build-queue" aria-labelledby="queue-title">
+        <div class="queuehead"><div><h2 id="queue-title">Build Queue</h2></div></div>
+        <p id="queue-drag-help" class="visuallyhidden">Press Space to move, use the arrow keys to reorder, then press Enter to drop or Escape to cancel.</p>
+        <div id="queue"></div><div id="completed"></div>
+      </section>
+    </div>
+    <section class="plan-overview" aria-label="TFTAcademy guide" hidden></section>
+  </div>
+  <footer class="footer"><span id="saved">Saved in this browser</span><span>Recipes · Patch ${esc(DATA.patch)} · <a href="https://tftacademy.com/api/assets/items?set=${DATA.set}" target="_blank" rel="noopener">${esc(DATA.source)}</a></span></footer>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>`;
 const componentToggle=document.getElementById('component-toggle');
-const goalTitle=document.createElement('p');
-goalTitle.id='goal-title';
-goalTitle.className='goal-title';
-document.querySelector('.climb-plan').prepend(goalTitle);
+const goalTitle=document.getElementById('goal-title');
 componentToggle.addEventListener('click',()=>{
  componentToggle.setAttribute('aria-expanded',String(componentToggle.getAttribute('aria-expanded')==='false'));
 });
@@ -28,10 +60,9 @@ function render(){
  const focus=document.activeElement?.dataset.focus;
  QueueOrder.ensure(state);
  const guide=CompFinder.goalGuide(state),goalPlan=CompFinder.goalPlan(state);
- const title=guide?.title||state.activeComp?.title;
+ const selected=guide||Academy.guide(state);
+ const title=selected?Academy.compHeading(selected):state.activeComp?.title;
  goalTitle.textContent=guide?`Goal: ${title}`:title?`Goal: ${title} — current data unavailable`:'No comp selected';
- document.getElementById('queue-title').textContent=guide?`Build Queue · ${title}`:'Build Queue';
- document.getElementById('shopping-title').textContent=guide?`Carousel priorities · ${title}`:'Carousel priorities';
  const a=Tracker.allocate(goalPlan,DATA.items),done=state.queue.filter(q=>q.done);
  const goalUids=new Set(a.rows.map(q=>q.uid));
  const manual=Tracker.allocate({...state,queue:state.queue.filter(q=>!q.done&&!goalUids.has(q.uid))},DATA.items);
