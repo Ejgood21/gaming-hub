@@ -120,6 +120,7 @@ test('the Vanguard explorer ranks qualifying holders in the ' + live.vanguardCap
     assert.equal(url.origin+url.pathname, 'https://api-hc.metatft.com/tft-explorer-api/unit_items');
     assert.equal(url.searchParams.get('item'), vanguard);
     assert.equal(url.searchParams.get('patch'), '18.7');
+    assert.equal(url.searchParams.has('b_patch'), false);
     const underMinimum = {unit_items:'DA_Sentinel18&'+vanguard, placement_count:[99,0,0,0,0,0,0,0]};
     return Response.json({data:[...live.vanguardRows,underMinimum]});
   }});
@@ -134,6 +135,30 @@ test('the Vanguard explorer ranks qualifying holders in the ' + live.vanguardCap
   assert.ok(morgana.comps.some(guide=>guide.title==='Coven Elise'));
   assert.ok(morgana.comps.some(guide=>guide.title==='Ahri Morgana'));
   assert.deepEqual(EmblemExplorer.metaHolders(vanguard, {...data, patch:'18.6'}), []);
+});
+
+test('revisioned explorer requests split the patch and keep the full patch for holder matching', async () => {
+  const {Academy, EmblemExplorer} = setup();
+  const patch = '19.1c', classical = 'DA_Virtuosos19_Emblem', kda = 'DA_KDA19_Emblem';
+  Academy.snapshot = {...Academy.snapshot, patch, champions:[
+    {apiName:'DA_Mel19', name:'Mel'}, {apiName:'DA_Galio19', name:'Galio'}
+  ]};
+  const rows = [
+    {unit_items:'DA_Mel19&'+classical, placement_count:[2641,2043,2146,2219,2315,2178,2023,1742]},
+    {unit_items:'DA_Galio19&'+kda, placement_count:[100,0,0,0,0,0,0,0]},
+    {unit_items:'DA_Mel19&'+vanguard, placement_count:[99,0,0,0,0,0,0,0]}
+  ];
+  for (const [emblem, expect] of [[classical,[['Mel',17307]]], [kda,[['Galio',100]]], [vanguard,[]]]) {
+    const data = await fetchMetaEmblem(emblem, patch, {fetchJSON:async rawUrl=>{
+      const {searchParams} = new URL(rawUrl);
+      assert.equal(searchParams.get('item'), emblem);
+      assert.equal(searchParams.get('patch'), '19.1');
+      assert.equal(searchParams.get('b_patch'), 'c');
+      return Response.json({data:rows});
+    }});
+    assert.equal(data.patch, patch);
+    assert.deepEqual(EmblemExplorer.metaHolders(emblem,data).map(({name,samples})=>[name,samples]), expect);
+  }
 });
 
 test('the explorer includes a Vanguard route when an Academy guide explicitly equips Morgana', () => {
