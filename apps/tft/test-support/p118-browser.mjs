@@ -42,7 +42,7 @@ export async function checkStyleAndText(page,width) {
   const chooseComp = page.getByRole('button',{name:'Choose AP Fast 9',exact:true});
   if (!await chooseComp.isVisible()) await page.locator('#finder-more').click();
   await chooseComp.click();
-  await page.getByRole('heading',{name:'AP Fast 9',exact:true}).waitFor();
+  await page.locator('#app-title .comp-name').getByText('AP Fast 9',{exact:true}).waitFor();
 
   const banner = page.getByRole('button',{name:'Augment choices',exact:true});
   const augment = page.getByRole('dialog',{name:'Choose your augment',exact:true});
@@ -66,10 +66,8 @@ export async function checkStyleAndText(page,width) {
   assert.deepEqual(await priority.locator('.academy-priority-item small').allTextContents(),['Rod','Tear','Belt']);
   assert.doesNotMatch(await priority.innerText(),/\bcomponent\b/i);
   const tips = page.locator('details.tips-panel');
-  assert.equal(await tips.evaluate(el=>el.open),false);
-  assert.equal((await tips.innerText()).trim(),'Academy tips');
-  await tips.locator('summary').click();
-  assert.deepEqual(await tips.locator('h3').allTextContents(),['Build','Stage 2','Stage 3','Stage 4']);
+  assert.equal(await tips.evaluate(el=>el.open),true);
+  assert.deepEqual(await tips.locator('h3').allTextContents(),['General Tips','Stage 2','Stage 3','Stage 4']);
   await tips.locator('summary').click();
 
   for (const part of ['Needlessly Large Rod','Chain Vest','B.F. Sword','Tear of the Goddess']) {
@@ -107,6 +105,6 @@ export async function checkStyleAndText(page,width) {
   await waitForLive18_7(page);
   await page.locator('#meta-status').getByText(/Patch 18\.7/).first().waitFor();
   assert.deepEqual(await combination.locator('.decision-item').evaluateAll(nodes=>nodes.map(node=>node.title)),benchPlan);
-  assert.equal(await tips.evaluate(el=>el.open),false);
+  assert.equal(await tips.evaluate(el=>el.open),true);
   await checkMainCopy(page);
 }

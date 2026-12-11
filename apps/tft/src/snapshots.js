@@ -159,7 +159,11 @@ function verificationUnit(guides, champions) {
 async function refreshAcademy(academy, {fetchJSON, set, compactMeta, signal = AbortSignal.timeout(liveTimeout)}) {
   try {
     const get = (path, mode) => getJSON(fetchJSON, academyHost + path, signal, mode);
-    const readAssets = gameSet => Promise.all(assetKinds.map(kind => get(`/api/assets/${kind}?set=${gameSet}`)));
+    const readAssets = gameSet => Promise.all([
+      ...assetKinds.map(kind => get(`/api/assets/${kind}?set=${gameSet}`)),
+      getJSON(fetchJSON, `${academyHost}/api/assets/traits?set=${gameSet}`,
+        AbortSignal.any([signal, AbortSignal.timeout(3000)])).catch(() => null)
+    ]);
     const previous = academy.snapshot;
     const previousUnit = verificationUnit(previous.guides, previous.champions);
     const initialAssets = readAssets(previous.set).catch(error => error);
@@ -178,7 +182,7 @@ async function refreshAcademy(academy, {fetchJSON, set, compactMeta, signal = Ab
     const currentGuides = guides.filter(guide => Number(guide.set) === guideSet);
     const assets = guideSet === previous.set ? await initialAssets : await readAssets(guideSet);
     if (assets instanceof Error) throw assets;
-    const [champions, items, augments] = assets;
+    const [champions, items, augments, traitData] = assets;
     for (const [kind, assets] of Object.entries({champions, items, augments})) {
       if (!Array.isArray(assets?.[kind]) || !assets[kind].length ||
           assets[kind].some(asset => asset.set != null && Number(asset.set) !== guideSet)) {
@@ -201,8 +205,10 @@ async function refreshAcademy(academy, {fetchJSON, set, compactMeta, signal = Ab
         !guideUpdateMatchesPatch(String(sourceUpdated).replace(' ', 'T'), meta.overall, meta.patch)) {
       throw new Error('Academy and MetaTFT patches could not be matched');
     }
+    const traits = Array.isArray(traitData?.traits) && traitData.traits.length
+      ? traitData.traits : guideSet === previous.set ? previous.traits : [];
     const snapshot = academy.normalize([{guides: currentGuides, patch: meta.patch, lastUpdated: sourceUpdated}],
-      champions, items, augments);
+      champions, items, augments, traits);
     const stats = compactMeta(meta.overall, meta.items, meta.patch);
     signal.throwIfAborted();
     return {updated: true, snapshot, stats};

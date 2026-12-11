@@ -29,8 +29,8 @@ export async function checkAnchorLockAndInventory(page, active, rival, hero, hol
     await lock.waitFor();
     assert.equal(await pivot.textContent(),'Locked in by '+hero.name);
     assert.equal(await rivalButton.count(),0);
-    assert.equal(await page.locator('#app-title').innerText(),active.title);
-    assert.equal(await page.locator('#goal-title').innerText(),'Goal: '+active.title);
+    assert.equal(await page.locator('#app-title .comp-name').innerText(),active.title);
+    assert.equal(await page.locator('#goal-title').innerText(),'Goal: '+await page.locator('#app-title').innerText());
   };
 
   await page.getByRole('button',{name:'Augment choices',exact:true}).click();

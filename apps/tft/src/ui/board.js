@@ -1,14 +1,18 @@
 (() => {
-  const center=document.querySelector('.centercol'),queueColumn=document.createElement('div');queueColumn.className='plan-queue';
-  while(center.firstChild)queueColumn.append(center.firstChild);center.append(queueColumn);
-  const overview=document.createElement('aside');overview.className='plan-overview';overview.setAttribute('aria-label','Academy build progress and advice');center.append(overview);
-  overview.innerHTML='<section class="board-panel panel"><div class="board-heading"><h2 id="final-board-title">Final board</h2><span id="board-source-status" class="source-notice"></span><a id="board-source" target="_blank" rel="noopener noreferrer">Academy original ↗</a></div><div id="position-board"></div><div class="board-legend"><span>○ Planned</span><span>◐ Components ready</span><span>✓ Completed</span><span>↔ Changed</span></div><div id="board-extras"></div></section><details class="tips-panel panel"><summary>Academy tips</summary><div id="academy-tips"></div></details>';
-  const buildPanel=document.createElement('section');
-  buildPanel.className='board-panel academy-build panel';
-  buildPanel.setAttribute('aria-labelledby','academy-build-title');
-  buildPanel.hidden=true;
-  queueColumn.querySelector('.queuehead').before(buildPanel);
-  const origin=document.createElement('div');origin.className='academy-order';origin.innerHTML='<button id="restore-academy" class="quiet">Reset to Academy plan</button>';overview.prepend(origin);origin.prepend(document.getElementById('academy-priority'));
+  const overview=document.querySelector('.plan-overview');
+  overview.innerHTML=`
+    <section class="board-panel academy-build panel" aria-label="Academy build"></section>
+    <section class="board-panel positioning-panel panel" aria-labelledby="final-board-title">
+      <div class="board-heading">
+        <h2 id="final-board-title">Positioning Example</h2>
+        <button id="restore-academy" class="quiet">Reset to Academy plan</button>
+      </div>
+      <div id="position-board"></div>
+      <div class="board-legend"><span>○ Planned</span><span>◐ Components ready</span><span>✓ Completed</span><span>↔ Changed</span></div>
+      <div id="board-extras"></div>
+    </section>
+    <details class="tips-panel panel" open><summary>Academy tips</summary><div id="academy-tips"></div></details>`;
+  const buildPanel=overview.querySelector('.academy-build');
   document.getElementById('restore-academy').addEventListener('click',()=>mutate(()=>PlanAdvisor.restoreAcademy(state),'Academy targets restored. Inventory kept.'));
   if(state.activeComp&&!state.activeComp.guide){const g=Academy.guide(state);if(g){state.activeComp.guide=Academy.cleanGuide(g);save();}}
   let assignmentUid='';
@@ -23,11 +27,11 @@
   document.addEventListener('click',e=>{const b=e.target.closest('[data-assign-holder]');if(b)openHolder(b.dataset.assignHolder);});
   const champion=(unit)=>Academy.snapshot.champions.find(c=>c.apiName===unit.apiName)||{cost:1,name:unit.apiName.replace(/^DA_/,'')};
   const flexLevel=apiName=>/^TFT_Flex_Lv(\d+)$/.exec(apiName)?.[1];
-  let displayedGuide;
+  let displayedGuide,displayedSnapshot;
   function renderBuildPanel(guide){
-    if(guide===displayedGuide)return;
+    if(guide===displayedGuide&&Academy.snapshot===displayedSnapshot)return;
     displayedGuide=guide;
-    buildPanel.hidden=!guide;
+    displayedSnapshot=Academy.snapshot;
     if(!guide){buildPanel.innerHTML='';return;}
 
     const {items,augments}=Academy.snapshot;
@@ -63,28 +67,68 @@
       }).join('');
       return `<section aria-labelledby="${id}"><h3 id="${id}">${label}</h3><ul class="academy-build-units" role="list">${rows}</ul></section>`;
     };
-    buildPanel.innerHTML=`<h2 id="academy-build-title">Academy build</h2>
+    const traits=Academy.finalTraits(guide).map(({apiName,name,count})=>{
+      const iconUrl=apiName?'https://assets.tftacademy.com/traits/'+encodeURIComponent(apiName)+'.webp':'';
+      return `<li title="${esc(name)} · ${count}">
+        ${iconUrl?`<img class="trait-icon" src="${esc(iconUrl)}" alt="${esc(name)}" width="22" height="22">`:''}
+        <span ${iconUrl?'hidden':''}>${esc(name)}</span><b>${count}</b>
+      </li>`;
+    }).join('');
+    const priority=Academy.priorities(guide).map(({id,component},n)=>{
+      const name=esc(byId[id].name);
+      return `${n?'<span aria-hidden="true">›</span>':''}<span class="academy-priority-item" title="${name}" aria-label="${n+1}. ${name}">${icon(id)}${component?`<small>${esc(shortNames[id]||byId[id].name)}</small>`:''}</span>`;
+    }).join('');
+    const subtitle=Academy.compSubtitle(guide);
+    const flex=unitList('academy-build-flex','Flex Units',guide.maxCap,true);
+    const alternatives=unitList('academy-build-alt','Alt Builds',guide.altBuilds);
+    const levelUp=unitList('academy-build-level-up','Level-up units',guide.levelUpUnits,true);
+    buildPanel.innerHTML=`
+      <header class="academy-comp-header">
+        <div class="academy-comp-icon">
+          ${IconUI.comp(guide)}<span class="academy-tier tier-${esc(guide.tier)}">${esc(guide.tier)}</span>
+        </div>
+        <div class="academy-comp-heading">
+          <h2 id="academy-build-title"><span class="comp-name">${esc(guide.title)}</span>${subtitle?`<span class="comp-subtitle"> · ${esc(subtitle)}</span>`:''}</h2>
+          ${traits?`<ul class="comp-traits" aria-label="Final comp traits" role="list">${traits}</ul>`:''}
+        </div>
+        <div class="academy-guide-source">
+          <a id="board-source" target="_blank" rel="noopener noreferrer">Academy original ↗</a>
+          <span id="board-source-status" class="source-notice"></span>
+        </div>
+      </header>
+      ${unitList('academy-build-final','Final Comp',guide.finalComp)}
+      <div class="academy-build-rows${flex||alternatives||levelUp?' has-side':''}">
+        <div>
+          ${unitList('academy-build-early','Early Units',guide.earlyComp)}
+          ${priority?`<section aria-labelledby="academy-priority-title">
+            <h3 id="academy-priority-title">Item Priority</h3>
+            <div id="academy-priority" class="academy-priority">${priority}</div>
+          </section>`:''}
+        </div>
+        ${flex||alternatives||levelUp?`<div class="academy-build-side">${flex}${alternatives}${levelUp}</div>`:''}
+      </div>
       ${recommended||typeOrder?`<section aria-labelledby="academy-build-augment-title">
         <h3 id="academy-build-augment-title">Augments</h3>
         ${recommended?`<ol class="academy-build-augments" aria-label="Recommended augments" role="list">${recommended}</ol>`:''}
         ${typeOrder?`<p class="academy-build-order" title="Augment type order">${esc(typeOrder)}</p>`:''}
-      </section>`:''}
-      ${unitList('academy-build-level-up','Level-up units',guide.levelUpUnits,true)}
-      ${unitList('academy-build-early','Early units',guide.earlyComp)}
-      ${unitList('academy-build-flex','Flex units',guide.maxCap,true)}
-      ${unitList('academy-build-alt','Alt builds',guide.altBuilds)}`;
+      </section>`:''}`;
   }
+  buildPanel.addEventListener('error',event=>{
+    const image=event.target;
+    if(!image.classList.contains('trait-icon'))return;
+    image.hidden=true;
+    image.nextElementSibling.hidden=false;
+  },true);
   function renderBoard(){
     const liveGuide=Academy.currentGuide(state);
     const guide=Academy.guide(state);
     renderBuildPanel(liveGuide||guide);
-    overview.hidden=!guide;origin.hidden=!guide;if(!guide)return;
+    overview.hidden=!guide;if(!guide)return;
     const activePatch=state.activeComp?.patch;
     const current=Academy.live&&activePatch===Academy.snapshot.patch&&liveGuide;
     document.getElementById('board-source-status').textContent=current?'':`Saved plan${activePatch?' · Patch '+activePatch:''}`;
     document.getElementById('restore-academy').disabled=!liveGuide;
     const source=document.getElementById('board-source'),sourceGuide=liveGuide||guide;
-    document.getElementById('final-board-title').innerHTML=IconUI.comp(sourceGuide)+'Final board';
     source.href='https://tftacademy.com/tierlist/comps'+(sourceGuide.compSlug?'/'+encodeURIComponent(sourceGuide.compSlug):'');
     source.setAttribute('aria-label','View original '+guide.title+' guide on TFT Academy (opens in a new tab)');
     const holders=Academy.equipment(state),allocated=Tracker.allocate(state,DATA.items),rows=new Map(allocated.rows.map(q=>[q.uid,q]));
@@ -105,7 +149,7 @@
     document.getElementById('position-board').innerHTML=Array.from({length:4},(_,r)=>`<div class="hex-row">${Array.from({length:7},(_,c)=>cell(occupied.get(r*7+c))).join('')}</div>`).join('')+(unplaced.length?'<div class="unplaced-units"><small>Position not supplied by Academy</small>'+unplaced.map(cell).join('')+'</div>':'');
     const extras=state.queue.filter(q=>q.done&&!names.has(holders.get(q.uid)));
     document.getElementById('board-extras').innerHTML=extras.length?'<span>Assign completed items</span>'+extras.map(q=>`<button data-assign-holder="${q.uid}" title="Assign ${esc(byId[q.item].name)} to a champion">${icon(q.item)}<span>${q.champion?IconUI.championLabel(q.champion):'Choose holder'}</span></button>`).join(''):'';
-    const tips=[{stage:'Build',tip:guide.augmentsTip||''},...[2,3,4].map(n=>({stage:'Stage '+n,tip:(guide.tips||[]).find(t=>String(t.stage).match(/\d+/)?.[0]===String(n))?.tip||''}))];
+    const tips=[{stage:'General Tips',tip:sourceGuide.augmentsTip||''},...[2,3,4].map(n=>({stage:'Stage '+n,tip:(sourceGuide.tips||[]).find(t=>String(t.stage).match(/\d+/)?.[0]===String(n))?.tip||''}))];
     document.getElementById('academy-tips').innerHTML=tips.map(t=>`<section class="academy-tip"><h3>${esc(t.stage)}</h3><p>${esc(t.tip||'No tip provided.')}</p></section>`).join('');
   }
 
