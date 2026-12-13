@@ -24,9 +24,12 @@
       <div id="explore-owned-items"></div>
     </div>
   </div>
+  <details id="opener-guide" class="finder-method" hidden><summary>${esc(OpenerGuidance.label)}</summary><div></div></details>
   <p id="finder-tier-notice" class="finder-note"></p><div class="finder-list-heading"><strong></strong></div><div id="comp-suggestions"></div><button id="finder-more" class="quiet"></button>
   <details class="finder-method"><summary>How this is ranked</summary><p>Builds are ranked by Academy tier and how well they fit what you have, with Academy builds for your emblems first.</p></details>`;
   document.querySelector('.workspace').prepend(panel);
+  const openerGuide=panel.querySelector('#opener-guide');
+  const openerContent=openerGuide.querySelector('div');
   const exploreInputs=panel.querySelector('.explore-inputs');
   const boardEditor=exploreInputs.querySelector('.explore-board');
   const planEditor=document.createElement('details');
@@ -174,6 +177,13 @@
     alternativeButton.dataset.chooseComp=alternative?.id||'';
     const nextAlternative=alternative?`<span class="inline-entity">${IconUI.comp(alternative)}<span>Pivot to ${esc(alternative.title)}</span></span>`:'';
     if(nextAlternative!==alternativeHTML){alternativeHTML=nextAlternative;alternativeButton.innerHTML=nextAlternative;}
+    if(!metaOnly){
+      const openers=OpenerGuidance.forPlan(state);
+      openerGuide.hidden=!openers.length;
+      openerContent.innerHTML=openers.length
+        ? `<ul>${openers.map(text=>`<li>${esc(text)}</li>`).join('')}</ul><p><a href="${esc(OpenerGuidance.source)}" target="_blank" rel="noopener">BunnyMuffins ↗</a></p>`
+        : '';
+    }
     if(panel.hidden){picker.close();return;}
     if(!metaOnly)document.getElementById('explore-owned-items').innerHTML=state.queue.filter(q=>q.done).map(q=>{
       const name=esc(byId[q.item].name), item=Academy.itemInfo(q.item);

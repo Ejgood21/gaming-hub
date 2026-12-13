@@ -20,6 +20,7 @@ const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const liveFixture = require('./test-support/live-fixture');
 const academy = require('./data/academy-18.3b.json');
 const core = require('./data/core-items.json');
+const set19Openers = require('./test-support/p141-openers');
 const emblems = require('./test-support/p111-live-emblems.json');
 const rankReplay = require('./test-support/p113-live-rank.json');
 const {apFast9, mamawood, covenElise, solarEclipse, currentUnits, darkRitual} = require('./test-support/p16-comps');
@@ -211,6 +212,31 @@ async function replayEmptyChampionBuilds() {
   assert.equal(taricRequests,2);
   assert.deepEqual(errors,[]);
   console.log('Fixture replay passed for empty Taric builds, live Ahri builds, the queue pivot notice, and manual refresh.');
+  await page.close();
+}
+
+async function replaySet19Openers() {
+  const page = await newPage(390);
+  let guides = set19Openers.guides;
+  await routeFixture(page,url=>liveFixture({
+    academySet:set19Openers.set, academyPatch:set19Openers.patch, metaPatch:set19Openers.patch,
+    assets:set19Openers, guides, allowOtherUnits:true
+  })(url));
+  await page.goto(origin);
+  const guide = page.locator('#opener-guide');
+  await guide.getByText('Opener guide Patch 19.1d',{exact:true}).click();
+  const route = guide.getByText('Pentakill Emblem → 7 Pentakill',{exact:true});
+  assert.equal(await route.count(),0);
+  await page.getByRole('searchbox',{name:'Add an owned completed item'}).fill('Pentakill');
+  await page.getByRole('button',{name:'Record owned Pentakill Emblem',exact:true}).click();
+  await route.waitFor();
+
+  guides = guides.filter(comp=>comp.compSlug!=='set-19-pentakayle');
+  await page.getByRole('button',{name:'Refresh live data',exact:true}).click();
+  await page.getByText('Live · Patch 19.1c',{exact:false}).waitFor();
+  await route.waitFor({state:'detached'});
+  await guide.getByText(/^Play for a win streak/).waitFor();
+  assert.deepEqual(errors,[]);
   await page.close();
 }
 
@@ -1136,6 +1162,7 @@ try {
   else {
     await replayInlinePivotLink();
     await replayEmptyChampionBuilds();
+    await replaySet19Openers();
     await replayFixtures();
     await replayAugmentFixtures();
   }

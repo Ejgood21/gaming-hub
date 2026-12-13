@@ -6,62 +6,72 @@ const createModel = require('../src/model');
 const academy = require('../data/academy-18.3b.json');
 const core = require('../data/core-items.json');
 const meta = require('../data/metatft-18.3b.json');
+const set19 = require('../test-support/p141-openers');
+
+const emblem = 'DA_Pentakill19_Emblem';
+const pentakillLine = 'Pentakill Emblem → 7 Pentakill';
+const hyperpopLine = 'Ziggs 2 → Hyperpop';
+const tempoLine = 'Play for a win streak and slam useful items early to keep it.';
+const econLine = 'Only consider a lose streak with a 2-1 econ augment.';
 
 function setup() {
   const model = createModel({academy, core, meta, requireLive:true});
   const {Academy} = model;
-  const snapshot = {...academy, patch:'18.7'};
+  const snapshot = Academy.cleanSnapshot(set19);
   Academy.useSnapshot(snapshot);
   Academy.live = true;
   return {...model, snapshot};
 }
 
-test('each opener needs its own live comp tier and owned, current emblem', () => {
-  const {Academy, OpenerGuidance, snapshot} = setup();
-  const emblem = 'DA_18_EmblemInvoker';
-  const plan = {queue:[], owned:{BFSword:1, TearOfTheGoddess:1}};
-  const texts = () => OpenerGuidance.forPlan(plan).join(' ');
-  assert.doesNotMatch(texts(), /Invoker Ahri Morgana/);
-  plan.queue.push({done:true, item:Academy.itemMap.get(emblem)});
-  assert.match(texts(), /Invoker Emblem → Invoker Ahri Morgana/);
-  assert.match(texts(), /Spear of Shojin/);
+test('Set 19 Pentakill guidance fires for a recorded emblem on live 19.1c', () => {
+  const {Academy, OpenerGuidance} = setup();
+  const entry = {done:false, item:Academy.itemMap.get(emblem)};
+  const plan = {queue:[entry], owned:{}};
+  assert.equal(OpenerGuidance.label, 'Opener guide Patch 19.1d');
+  assert.ok(!OpenerGuidance.forPlan(plan).includes(pentakillLine));
+  entry.done = true;
+  assert.ok(OpenerGuidance.forPlan(plan).includes(pentakillLine));
+});
 
-  const guides = snapshot.guides.map(guide => guide.compSlug === 'set-18-ahri-morgana' ? {...guide, tier:'C'} : guide);
-  Academy.useSnapshot({...snapshot, guides});
-  assert.match(texts(), /Invoker Emblem → Invoker Ahri Morgana/);
-  Academy.useSnapshot({...snapshot, guides:guides.filter(guide => guide.compSlug !== 'set-18-ahri-morgana')});
-  assert.doesNotMatch(texts(), /Invoker Ahri Morgana/);
-  assert.match(texts(), /Spear of Shojin/);
-  Academy.useSnapshot({...snapshot, items:snapshot.items.filter(item => item.apiName !== emblem)});
-  assert.doesNotMatch(texts(), /Invoker Ahri Morgana/);
+test('an invalid comp or emblem suppresses only its own Set 19 opener', () => {
+  const {Academy, OpenerGuidance, snapshot} = setup();
+  const plan = {queue:[{done:true, item:Academy.itemMap.get(emblem)}], owned:{},
+    currentUnits:[{apiName:'DA_Ziggs19', stars:2}]};
+  const expected = [hyperpopLine, tempoLine];
+  assert.deepEqual(OpenerGuidance.forPlan(plan), [pentakillLine, ...expected]);
+
+  const isPenta = guide => guide.compSlug === 'set-19-pentakayle';
+  const invalidTier = snapshot.guides.map(guide => isPenta(guide) ? {...guide, tier:'X'} : guide);
+  const missingComp = snapshot.guides.filter(guide => !isPenta(guide));
+  const missingEmblem = snapshot.items.filter(item => item.apiName !== emblem);
+  for (const changes of [{guides:invalidTier}, {guides:missingComp}, {items:missingEmblem}]) {
+    Academy.useSnapshot({...snapshot, ...changes});
+    assert.deepEqual(OpenerGuidance.forPlan(plan).slice(0, 2), expected);
+    assert.ok(!OpenerGuidance.forPlan(plan).includes(pentakillLine));
+  }
   Academy.live = false;
   assert.deepEqual(OpenerGuidance.forPlan(plan), []);
 });
 
-test('a saved augment contributes guidance only while its catalog entry is live', () => {
+test('lose-streak guidance requires a current 2-1 econ augment', () => {
   const {Academy, OpenerGuidance, snapshot} = setup();
-  const id = 'DA_PrismaticTicket';
-  const plan = {queue:[], owned:{}, firstAugment:id};
-  assert.match(OpenerGuidance.forPlan(plan).join(' '), /Prismatic Ticket/);
-  Academy.useSnapshot({...snapshot, augments:snapshot.augments.filter(augment => augment.apiName !== id)});
-  const result = OpenerGuidance.forPlan(plan);
-  assert.ok(result.length >= 2);
-  assert.doesNotMatch(result.join(' '), /Prismatic Ticket/);
-  assert.doesNotMatch(OpenerGuidance.forPlan({...plan, firstAugment:'DA_ManaFlow'}).join(' '), /Mana Flow/);
+  const plan = {queue:[], owned:{}, firstAugment:'DA_LevelUp'};
+  assert.deepEqual(OpenerGuidance.forPlan(plan), [econLine, tempoLine]);
+  Academy.useSnapshot({...snapshot, augments:[]});
+  assert.deepEqual(OpenerGuidance.forPlan(plan), [tempoLine]);
   assert.deepEqual(OpenerGuidance.forPlan({...plan, activeComp:{}}), []);
-  Academy.useSnapshot({...snapshot, set:19});
+  Academy.useSnapshot(academy);
   assert.deepEqual(OpenerGuidance.forPlan(plan), []);
 });
 
-test('opener holds use live costs and slams use live recipes', () => {
+test('Classical Jhin guidance requires Nasus 2 and a live tank slam recipe', () => {
   const {Academy, OpenerGuidance, snapshot} = setup();
-  const unit = 'DA_18_Camille';
-  const plan = {queue:[], owned:{ChainVest:1, NegatronCloak:1}, currentUnits:[{apiName:unit, stars:1}]};
-  assert.match(OpenerGuidance.forPlan(plan).join(' '), /Gargoyle Stoneplate.*Hold Camille/);
-  Academy.useSnapshot({...snapshot,
-    items:snapshot.items.filter(item => item.apiName !== 'DA_GargoyleStoneplate'),
-    champions:snapshot.champions.map(champion => champion.apiName === unit ? {...champion, cost:2} : champion)});
-  const result = OpenerGuidance.forPlan(plan);
-  assert.ok(result.length >= 2);
-  assert.doesNotMatch(result.join(' '), /Gargoyle Stoneplate|Hold Camille/);
+  const nasus = {apiName:'DA_Nasus19', stars:1};
+  const plan = {queue:[], owned:{ChainVest:1, NegatronCloak:1}, currentUnits:[nasus]};
+  const classicalLine = 'Nasus 2 + Gargoyle Stoneplate → Classical Jhin';
+  assert.ok(!OpenerGuidance.forPlan(plan).includes(classicalLine));
+  nasus.stars = 2;
+  assert.ok(OpenerGuidance.forPlan(plan).includes(classicalLine));
+  Academy.useSnapshot({...snapshot, items:snapshot.items.filter(item => item.apiName !== 'DA_GargoyleStoneplate')});
+  assert.ok(!OpenerGuidance.forPlan(plan).includes(classicalLine));
 });
