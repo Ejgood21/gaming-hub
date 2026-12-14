@@ -71,6 +71,7 @@ const AcademyUI=(() => {
     feedback.textContent='Checking live data for this team code…';
     const ready=await refreshData(decoded.set);
     if(mine!==intent)return;
+    if(seraphineReminder.open){feedback.textContent='';return;}
     if(!ready){
       feedback.textContent='Couldn’t load live data for this team code. Try again.';
       feedback.classList.add('error');
@@ -85,6 +86,7 @@ const AcademyUI=(() => {
     feedback.textContent=`${counts.pending} targets${counts.covered?' · '+counts.covered+' already owned':''}.`+
       (choice.variants>1?` ${choice.variants} guides share this code. Using ${choice.guide.title}.`:'');
     for(const d of document.querySelectorAll('dialog[open]'))d.close();
+    showSeraphineReminder();
   }
   const importGame = document.createElement('dialog');
   importGame.id = 'team-code-dialog';
@@ -100,6 +102,7 @@ const AcademyUI=(() => {
     importGame.querySelector('#team-code-error').textContent = feedback.textContent;
   });
   document.addEventListener('paste',e=>{
+    if(seraphineReminder.open)return;
     const text=e.clipboardData?.getData('text/plain')?.trim()||'';
     // Intercept team codes only. Ordinary text pastes keep their
     // normal behavior, including inside search fields and textareas.

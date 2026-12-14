@@ -20,6 +20,7 @@ module.exports = function createOfflineTracker({DATA, byId, Academy, Tracker, Lo
       const valid = new Set(DATA.items.map(i => i.id));
       if (value.queue.some(q => !q || !valid.has(q.item))) throw new Error('The saved tracker includes an item this version does not support.');
       const count = n => Number.isFinite(Number(n)) ? Math.max(0, Math.min(9999, Math.floor(Number(n)))) : 0;
+      const comp=value.activeComp;
       return {
         currentUnits:[...new Map((Array.isArray(value.currentUnits)?value.currentUnits:[]).filter(u=>u&&typeof u.apiName==='string'&&Academy.snapshot.champions.some(c=>c.apiName===u.apiName)).slice(0,28).map(u=>[u.apiName,{apiName:u.apiName,stars:Math.max(1,Math.min(3,Math.floor(Number(u.stars)||1)))}])).values()],
         chosenAugments:Array.from({length:3},(_,n)=>typeof value.chosenAugments?.[n]==='string'?value.chosenAugments[n].slice(0,120):''),
@@ -32,7 +33,12 @@ module.exports = function createOfflineTracker({DATA, byId, Academy, Tracker, Lo
         pivotIntents:Object.fromEntries(Object.entries(value.pivotIntents||{}).filter(([name,ids])=>name.length<120&&Array.isArray(ids)).map(([name,ids])=>[name,ids.filter(id=>valid.has(id)).slice(0,3)])),
         firstAugment:typeof value.firstAugment==='string'?value.firstAugment.slice(0,120):'',
         lootHistory:LootTracker.clean(value.lootHistory,value.owned),
-        activeComp:value.activeComp&&value.activeComp.automatic!==true&&typeof value.activeComp.title==='string'?{guide:Academy.cleanGuide(value.activeComp.guide),title:value.activeComp.title.slice(0,120),id:String(value.activeComp.id||'').slice(0,100),code:String(value.activeComp.code||'').slice(0,100),patch:String(value.activeComp.patch||'').slice(0,16),itemPriority:Array.isArray(value.activeComp.itemPriority)?value.activeComp.itemPriority.filter(p=>p&&typeof p.id==='string'&&(p.component?componentOrder.includes(p.id):valid.has(p.id))).slice(0,30).map(p=>({id:p.id,component:!!p.component})):[]}:null,
+        activeComp:comp&&comp.automatic!==true&&typeof comp.title==='string'?{
+          guide:Academy.cleanGuide(comp.guide),title:comp.title.slice(0,120),id:String(comp.id||'').slice(0,100),
+          code:String(comp.code||'').slice(0,100),patch:String(comp.patch||'').slice(0,16),
+          itemPriority:Array.isArray(comp.itemPriority)?comp.itemPriority.filter(p=>p&&typeof p.id==='string'&&(p.component?componentOrder.includes(p.id):valid.has(p.id))).slice(0,30).map(p=>({id:p.id,component:!!p.component})):[],
+          seraphineReminderPending:comp.seraphineReminderPending===true
+        }:null,
         queue:value.queue.map(q=>({uid:crypto.randomUUID(),recommendedOrder:Number.isFinite(q.recommendedOrder)&&q.recommendedOrder>=0?q.recommendedOrder:undefined,item:q.item,unlinked:q.unlinked===true,academyItem:valid.has(q.academyItem)?q.academyItem:'',planSource:['academy','meta','manual'].includes(q.planSource)?q.planSource:'',done:!!q.done,received:!!q.received,champion:typeof q.champion==='string'?q.champion.slice(0,100):'',earlyChampion:typeof q.earlyChampion==='string'?q.earlyChampion.slice(0,100):'',sourceComp:typeof q.sourceComp==='string'?q.sourceComp.slice(0,120):'',sourceURL:typeof q.sourceURL==='string'&&q.sourceURL.startsWith('https://tftacademy.com/tierlist/comps/')?q.sourceURL:'',usedSources:Object.fromEntries(componentOrder.map(id=>[id,(Array.isArray(q.usedSources?.[id])?q.usedSources[id]:[]).slice(0,Math.min(2,count(q.used?.[id]))).map(s=>['loot','carousel','other'].includes(s)?s:'other')])),used:Object.fromEntries(componentOrder.map(id=>[id,Math.min(2,count(q.used?.[id]))]))})),
         owned:Object.fromEntries(componentOrder.map(id=>[id,count(value.owned[id])])),
         pins:[...new Set((Array.isArray(value.pins)?value.pins:[]).filter(id=>componentOrder.includes(id)))]

@@ -240,6 +240,94 @@ async function replaySet19Openers() {
   await page.close();
 }
 
+async function replaySeraphineReminder() {
+  const page = await newPage(390);
+  const seraphine = {apiName:'DA_Seraphine19_Indie',items:[]};
+  const stoneplate = ['DA_GargoyleStoneplate'];
+  const hyperpop = set19Openers.guides.find(guide=>guide.title==='Hyperpop Reroll');
+  const jhin = set19Openers.guides.find(guide=>guide.title==='Jazz Jhin');
+  const guides = [
+    {...hyperpop,finalComp:[{...hyperpop.finalComp[0],items:stoneplate},seraphine]},
+    {...jhin,finalComp:[{...jhin.finalComp[0],items:stoneplate}],earlyComp:[seraphine],levelUpUnits:[seraphine]}
+  ];
+  const assets = {...set19Openers,champions:[...set19Openers.champions,
+    {apiName:seraphine.apiName,name:'Seraphine',hexIndex:'427',cost:2,traits:['indie']}]};
+  await routeFixture(page,liveFixture({academySet:19,academyPatch:'19.1c',metaPatch:'19.1c',assets,guides,allowOtherUnits:true}));
+  await page.goto(origin);
+
+  const reminder = page.locator('#seraphine-reminder');
+  const confirm = reminder.getByRole('button',{name:'Got it — rolling 4×',exact:true});
+  const choose = async title => {
+    const button = page.locator('#comp-suggestions').getByRole('button',{name:'Choose '+title,exact:true});
+    if (!await button.isVisible()) await page.getByRole('button',{name:'Explore builds',exact:true}).click();
+    await button.click();
+    assert.equal(await page.locator('#app-title .comp-name').innerText(),title);
+  };
+  const confirmReminder = async () => {
+    await confirm.click();
+    await reminder.waitFor({state:'hidden'});
+  };
+  const newGame = page.getByRole('button',{name:'New game',exact:true});
+  const live = page.locator('#academy-status').getByText(/^Live · Patch 19\.1c/);
+  await live.waitFor();
+  await choose(jhin.title);
+  assert.equal(await reminder.isVisible(),false);
+  await choose(hyperpop.title);
+  await page.getByRole('alertdialog',{name:'ROLL 4 TIMES FOR SERAPHINE',exact:true}).waitFor();
+  assert.equal(await reminder.getByText('before first carousel',{exact:true}).isVisible(),true);
+  assert.deepEqual(await reminder.boundingBox(),{x:0,y:0,width:390,height:844});
+  assert.equal(await confirm.evaluate(button=>button===document.activeElement),true);
+  const duration = () => reminder.evaluate(el=>parseFloat(getComputedStyle(el).animationDuration));
+  const blink = await duration();
+  assert.ok(blink>0);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.ok(await duration()>blink);
+  await page.keyboard.press('Escape');
+  await page.mouse.click(2,2);
+  assert.equal(await reminder.isVisible(),true);
+  assert.equal(await reminder.evaluate(dialog=>dialog.matches(':modal')),true);
+  assert.equal(await newGame.evaluate(button=>{
+    button.focus();
+    return button===document.activeElement;
+  }),false);
+
+  await page.reload();
+  await reminder.waitFor();
+  await confirmReminder();
+  await live.waitFor();
+  await choose(jhin.title);
+  assert.equal(await reminder.isVisible(),false);
+  await choose(hyperpop.title);
+  await reminder.waitFor();
+  await confirmReminder();
+  await page.reload();
+  await live.waitFor();
+  assert.equal(await reminder.isVisible(),false);
+
+  const code = '02'+'444427'.padEnd(30,'0')+'TFTSet19';
+  await page.getByRole('button',{name:'Paste a comp',exact:true}).click();
+  const importDialog = page.locator('#team-code-dialog');
+  await importDialog.getByRole('textbox',{name:'TFT Academy team code'}).fill(code);
+  await importDialog.getByRole('button',{name:'Import',exact:true}).click();
+  await reminder.waitFor();
+  assert.equal(await importDialog.isVisible(),false);
+  await confirmReminder();
+
+  await pasteTeamCode(page,code);
+  await reminder.waitFor();
+  await confirmReminder();
+  await newGame.click();
+  await page.getByText('No comp selected',{exact:true}).waitFor();
+  await live.waitFor();
+  assert.equal(await reminder.isVisible(),false);
+  await choose(hyperpop.title);
+  await reminder.waitFor();
+  await confirmReminder();
+  assert.deepEqual(errors,[]);
+  console.log('Fixture replay passed for Seraphine final-board selection, confirmation, re-selection, paste, and New game.');
+  await page.close();
+}
+
 async function replayFixtures() {
   const page = await newPage(390);
   await routeFixture(page,url=>fixture(url));
@@ -1163,6 +1251,7 @@ try {
     await replayInlinePivotLink();
     await replayEmptyChampionBuilds();
     await replaySet19Openers();
+    await replaySeraphineReminder();
     await replayFixtures();
     await replayAugmentFixtures();
   }

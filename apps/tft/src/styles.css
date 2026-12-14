@@ -569,3 +569,26 @@ dialog .icon-select-options{max-height:min(235px,30dvh)}
 .holder-advice-card>button{justify-self:start;min-height:44px}
 .manual-queue-heading{margin:12px 0 6px;color:#a5b4c2;font-size:12px}
 .unit-pick small.goal-shop-flag{display:block;color:#e4d5a8}
+
+html:has(#seraphine-reminder[open]){overflow:hidden}
+#seraphine-reminder[open]{
+  position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+  margin:0;border:0;border-radius:0;padding:clamp(16px,5vw,64px);overflow:auto;
+  display:flex;background:#8e061b;color:#fff;text-align:center;
+  animation:seraphine-red-pulse 750ms ease-in-out infinite alternate;
+}
+#seraphine-reminder form{margin:auto;min-width:0}
+#seraphine-reminder h2{
+  max-width:16ch;margin:0 auto;font-size:clamp(2.5rem,9vw,8.5rem);
+  font-weight:900;line-height:.98;letter-spacing:-.025em;text-wrap:balance;
+}
+#seraphine-reminder p{margin:.6em 0 1.2em;font-size:clamp(1.5rem,4vw,3.5rem);font-weight:700;color:inherit}
+#seraphine-reminder button{
+  padding:.75em 1.25em;border:2px solid #fff;background:#fff;color:#800015;
+  font-size:clamp(1.125rem,2.5vw,2rem);font-weight:800;
+}
+#seraphine-reminder button:focus-visible{outline:3px solid #fff;outline-offset:5px}
+@keyframes seraphine-red-pulse{to{background-color:#ca1733}}
+@media(prefers-reduced-motion:reduce){
+  #seraphine-reminder[open]{animation-duration:2.5s}
+}

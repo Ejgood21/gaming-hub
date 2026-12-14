@@ -51,6 +51,12 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
     compHeading(guide){
       return [guide.title,this.compSubtitle(guide)].filter(Boolean).join(' · ');
     },
+    finalCompHasSeraphine(guide){
+      return (guide?.finalComp||[]).some(({apiName})=>
+        /^(?:DA_(?:\d+_)?|TFT\d+_)?Seraphine\d*(?:_[a-z0-9]+)*$/i.test(apiName)||
+        this.snapshot.champions.some(c=>c.apiName===apiName&&this.normalizeName(c.name)==='seraphine')
+      );
+    },
     finalTraits(guide){
       const snapshot=this.snapshot.set===guide.set?this.snapshot:ACADEMY_BUNDLED.set===guide.set?ACADEMY_BUNDLED:null;
       if(!snapshot?.traits?.length)return [];

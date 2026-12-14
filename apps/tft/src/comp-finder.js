@@ -329,7 +329,9 @@ module.exports = function createCompFinder(model) {
       for(const p of fit.placements){const q=plan.queue.find(q=>q.uid===p.uid);if(q&&!q.champion)q.champion=p.champion;}
       const completed=plan.queue.filter(q=>q.done);
       plan.queue=[...completed,...fit.remaining.map((e,n)=>({...e,uid:crypto.randomUUID(),recommendedOrder:n,done:false,used:{},usedSources:{},academyItem:e.item,planSource:e.planSource||'academy',sourceComp:guide.title}))];
-      plan.pivotIntents={};plan.activeComp={guide:Academy.cleanGuide(guide),id:guide.id,title:guide.title,code:'',patch:Academy.snapshot.patch,itemPriority:Academy.priorities(guide)};
+      plan.pivotIntents={};
+      plan.activeComp={guide:Academy.cleanGuide(guide),id:guide.id,title:guide.title,code:'',patch:Academy.snapshot.patch,
+        itemPriority:Academy.priorities(guide),seraphineReminderPending:Academy.finalCompHasSeraphine(guide)};
       return {pending:fit.remaining.length,covered:fit.placements.length};
     }
   };

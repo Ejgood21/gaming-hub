@@ -74,6 +74,19 @@ test('Academy build data preserves augment order and flex predecessors through r
   for (const key of ['augmentTypes','levelUpUnits','maxCap']) assert.deepEqual(legacy[key],[]);
 });
 
+test('Seraphine reminders use only final units and recognize API IDs or champion names', () => {
+  const {Academy} = model();
+  const nameOnly = {apiName:'DA_Unit427'};
+  Academy.useSnapshot({...academy,champions:[...academy.champions,{...nameOnly,name:'Seraphine'}]});
+  for (const apiName of ['DA_Seraphine19_Indie','DA_19_Seraphine','TFT19_Seraphine',nameOnly.apiName]) {
+    assert.equal(Academy.finalCompHasSeraphine({finalComp:[{apiName}]}),true,apiName);
+  }
+  assert.equal(Academy.finalCompHasSeraphine({
+    finalComp:[{apiName:'DA_NotSeraphine19'}],earlyComp:[nameOnly],altBuilds:[nameOnly],
+    levelUpUnits:[nameOnly],maxCap:[nameOnly]
+  }),false);
+});
+
 test('Academy comp headers count known traits on distinct final champions', async () => {
   const m = model();
   const coven = {id:'viov6rr0mjdao6b',apiName:'DA_18_Coven',name:'Coven'};
