@@ -136,6 +136,7 @@ function applyItemPivot(apply,message,onApplied){
 function newGame(){
  // Invalidate in-flight imports and stats before clearing their storage.
  AcademyUI.cancelPending();
+ seraphineReminder.close();
  state=OfflineTracker.newGame();
  history=[];
  try {

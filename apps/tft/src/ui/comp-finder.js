@@ -78,6 +78,7 @@
       },'Academy plan loaded. Board and inventory kept.');
       dialog?.close();
       if(scrollToPlan)window.scrollTo(0,0);
+      showSeraphineReminder();
     }catch(err){toast(err.message);}
   });
   const unitsDialog=document.createElement('dialog');unitsDialog.id='explore-unit-dialog';unitsDialog.setAttribute('aria-labelledby','unit-dialog-title');

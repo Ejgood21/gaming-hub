@@ -571,10 +571,40 @@ dialog .icon-select-options{max-height:min(235px,30dvh)}
 .holder-advice-card>button{justify-self:start;min-height:44px}
 .manual-queue-heading{margin:12px 0 6px;color:#a5b4c2;font-size:12px}
 .unit-pick small.goal-shop-flag{display:block;color:#e4d5a8}
+
+html:has(#seraphine-reminder[open]){overflow:hidden}
+#seraphine-reminder[open]{
+  position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+  margin:0;border:0;border-radius:0;padding:clamp(16px,5vw,64px);overflow:auto;
+  display:flex;background:#8e061b;color:#fff;text-align:center;
+  animation:seraphine-red-pulse 750ms ease-in-out infinite alternate;
+}
+#seraphine-reminder form{margin:auto;min-width:0}
+#seraphine-reminder h2{
+  max-width:16ch;margin:0 auto;font-size:clamp(2.5rem,9vw,8.5rem);
+  font-weight:900;line-height:.98;letter-spacing:-.025em;text-wrap:balance;
+}
+#seraphine-reminder p{margin:.6em 0 1.2em;font-size:clamp(1.5rem,4vw,3.5rem);font-weight:700;color:inherit}
+#seraphine-reminder button{
+  padding:.75em 1.25em;border:2px solid #fff;background:#fff;color:#800015;
+  font-size:clamp(1.125rem,2.5vw,2rem);font-weight:800;
+}
+#seraphine-reminder button:focus-visible{outline:3px solid #fff;outline-offset:5px}
+@keyframes seraphine-red-pulse{to{background-color:#ca1733}}
+@media(prefers-reduced-motion:reduce){
+  #seraphine-reminder[open]{animation-duration:2.5s}
+}
 </style>
 </head>
 <body>
 <div id="app"></div>
+<dialog id="seraphine-reminder" role="alertdialog" closedby="none" aria-labelledby="seraphine-title" aria-describedby="seraphine-timing">
+  <form method="dialog">
+    <h2 id="seraphine-title">ROLL 4 TIMES FOR SERAPHINE</h2>
+    <p id="seraphine-timing">before first carousel</p>
+    <button type="submit" autofocus>Got it — rolling 4×</button>
+  </form>
+</dialog>
 <script>
 
 (async () => {
@@ -632,6 +662,12 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
     },
     compHeading(guide){
       return [guide.title,this.compSubtitle(guide)].filter(Boolean).join(' · ');
+    },
+    finalCompHasSeraphine(guide){
+      return (guide?.finalComp||[]).some(({apiName})=>
+        /^(?:DA_(?:\d+_)?|TFT\d+_)?Seraphine\d*(?:_[a-z0-9]+)*$/i.test(apiName)||
+        this.snapshot.champions.some(c=>c.apiName===apiName&&this.normalizeName(c.name)==='seraphine')
+      );
     },
     finalTraits(guide){
       const snapshot=this.snapshot.set===guide.set?this.snapshot:ACADEMY_BUNDLED.set===guide.set?ACADEMY_BUNDLED:null;
@@ -1633,7 +1669,9 @@ module.exports = function createCompFinder(model) {
       for(const p of fit.placements){const q=plan.queue.find(q=>q.uid===p.uid);if(q&&!q.champion)q.champion=p.champion;}
       const completed=plan.queue.filter(q=>q.done);
       plan.queue=[...completed,...fit.remaining.map((e,n)=>({...e,uid:crypto.randomUUID(),recommendedOrder:n,done:false,used:{},usedSources:{},academyItem:e.item,planSource:e.planSource||'academy',sourceComp:guide.title}))];
-      plan.pivotIntents={};plan.activeComp={guide:Academy.cleanGuide(guide),id:guide.id,title:guide.title,code:'',patch:Academy.snapshot.patch,itemPriority:Academy.priorities(guide)};
+      plan.pivotIntents={};
+      plan.activeComp={guide:Academy.cleanGuide(guide),id:guide.id,title:guide.title,code:'',patch:Academy.snapshot.patch,
+        itemPriority:Academy.priorities(guide),seraphineReminderPending:Academy.finalCompHasSeraphine(guide)};
       return {pending:fit.remaining.length,covered:fit.placements.length};
     }
   };
@@ -2364,6 +2402,7 @@ module.exports = function createOfflineTracker({DATA, byId, Academy, Tracker, Lo
       const valid = new Set(DATA.items.map(i => i.id));
       if (value.queue.some(q => !q || !valid.has(q.item))) throw new Error('The saved tracker includes an item this version does not support.');
       const count = n => Number.isFinite(Number(n)) ? Math.max(0, Math.min(9999, Math.floor(Number(n)))) : 0;
+      const comp=value.activeComp;
       return {
         currentUnits:[...new Map((Array.isArray(value.currentUnits)?value.currentUnits:[]).filter(u=>u&&typeof u.apiName==='string'&&Academy.snapshot.champions.some(c=>c.apiName===u.apiName)).slice(0,28).map(u=>[u.apiName,{apiName:u.apiName,stars:Math.max(1,Math.min(3,Math.floor(Number(u.stars)||1)))}])).values()],
         chosenAugments:Array.from({length:3},(_,n)=>typeof value.chosenAugments?.[n]==='string'?value.chosenAugments[n].slice(0,120):''),
@@ -2376,7 +2415,12 @@ module.exports = function createOfflineTracker({DATA, byId, Academy, Tracker, Lo
         pivotIntents:Object.fromEntries(Object.entries(value.pivotIntents||{}).filter(([name,ids])=>name.length<120&&Array.isArray(ids)).map(([name,ids])=>[name,ids.filter(id=>valid.has(id)).slice(0,3)])),
         firstAugment:typeof value.firstAugment==='string'?value.firstAugment.slice(0,120):'',
         lootHistory:LootTracker.clean(value.lootHistory,value.owned),
-        activeComp:value.activeComp&&value.activeComp.automatic!==true&&typeof value.activeComp.title==='string'?{guide:Academy.cleanGuide(value.activeComp.guide),title:value.activeComp.title.slice(0,120),id:String(value.activeComp.id||'').slice(0,100),code:String(value.activeComp.code||'').slice(0,100),patch:String(value.activeComp.patch||'').slice(0,16),itemPriority:Array.isArray(value.activeComp.itemPriority)?value.activeComp.itemPriority.filter(p=>p&&typeof p.id==='string'&&(p.component?componentOrder.includes(p.id):valid.has(p.id))).slice(0,30).map(p=>({id:p.id,component:!!p.component})):[]}:null,
+        activeComp:comp&&comp.automatic!==true&&typeof comp.title==='string'?{
+          guide:Academy.cleanGuide(comp.guide),title:comp.title.slice(0,120),id:String(comp.id||'').slice(0,100),
+          code:String(comp.code||'').slice(0,100),patch:String(comp.patch||'').slice(0,16),
+          itemPriority:Array.isArray(comp.itemPriority)?comp.itemPriority.filter(p=>p&&typeof p.id==='string'&&(p.component?componentOrder.includes(p.id):valid.has(p.id))).slice(0,30).map(p=>({id:p.id,component:!!p.component})):[],
+          seraphineReminderPending:comp.seraphineReminderPending===true
+        }:null,
         queue:value.queue.map(q=>({uid:crypto.randomUUID(),recommendedOrder:Number.isFinite(q.recommendedOrder)&&q.recommendedOrder>=0?q.recommendedOrder:undefined,item:q.item,unlinked:q.unlinked===true,academyItem:valid.has(q.academyItem)?q.academyItem:'',planSource:['academy','meta','manual'].includes(q.planSource)?q.planSource:'',done:!!q.done,received:!!q.received,champion:typeof q.champion==='string'?q.champion.slice(0,100):'',earlyChampion:typeof q.earlyChampion==='string'?q.earlyChampion.slice(0,100):'',sourceComp:typeof q.sourceComp==='string'?q.sourceComp.slice(0,120):'',sourceURL:typeof q.sourceURL==='string'&&q.sourceURL.startsWith('https://tftacademy.com/tierlist/comps/')?q.sourceURL:'',usedSources:Object.fromEntries(componentOrder.map(id=>[id,(Array.isArray(q.usedSources?.[id])?q.usedSources[id]:[]).slice(0,Math.min(2,count(q.used?.[id]))).map(s=>['loot','carousel','other'].includes(s)?s:'other')])),used:Object.fromEntries(componentOrder.map(id=>[id,Math.min(2,count(q.used?.[id]))]))})),
         owned:Object.fromEntries(componentOrder.map(id=>[id,count(value.owned[id])])),
         pins:[...new Set((Array.isArray(value.pins)?value.pins:[]).filter(id=>componentOrder.includes(id)))]
@@ -2770,7 +2814,8 @@ module.exports = function createQuickImport(model) {
       // Preserve physical inventory exactly, including completed items no longer
       // recommended by the new comp. Each owned copy covers only one target.
       plan.queue=[...completed,...pending];plan.pivotIntents={};
-      plan.activeComp={guide:Academy.cleanGuide(choice.guide),id:choice.guide.id,title:choice.guide.title,code,patch:Academy.snapshot.patch,itemPriority:choice.priorities||Academy.priorities(choice.guide)};
+      plan.activeComp={guide:Academy.cleanGuide(choice.guide),id:choice.guide.id,title:choice.guide.title,code,patch:Academy.snapshot.patch,
+        itemPriority:choice.priorities||Academy.priorities(choice.guide),seraphineReminderPending:Academy.finalCompHasSeraphine(choice.guide)};
       return {pending:pending.length,covered};
     }
   };
@@ -3366,6 +3411,7 @@ function applyItemPivot(apply,message,onApplied){
 function newGame(){
  // Invalidate in-flight imports and stats before clearing their storage.
  AcademyUI.cancelPending();
+ seraphineReminder.close();
  state=OfflineTracker.newGame();
  history=[];
  try {
@@ -3575,6 +3621,7 @@ const AcademyUI=(() => {
     feedback.textContent='Checking live data for this team code…';
     const ready=await refreshData(decoded.set);
     if(mine!==intent)return;
+    if(seraphineReminder.open){feedback.textContent='';return;}
     if(!ready){
       feedback.textContent='Couldn’t load live data for this team code. Try again.';
       feedback.classList.add('error');
@@ -3589,6 +3636,7 @@ const AcademyUI=(() => {
     feedback.textContent=`${counts.pending} targets${counts.covered?' · '+counts.covered+' already owned':''}.`+
       (choice.variants>1?` ${choice.variants} guides share this code. Using ${choice.guide.title}.`:'');
     for(const d of document.querySelectorAll('dialog[open]'))d.close();
+    showSeraphineReminder();
   }
   const importGame = document.createElement('dialog');
   importGame.id = 'team-code-dialog';
@@ -3604,6 +3652,7 @@ const AcademyUI=(() => {
     importGame.querySelector('#team-code-error').textContent = feedback.textContent;
   });
   document.addEventListener('paste',e=>{
+    if(seraphineReminder.open)return;
     const text=e.clipboardData?.getData('text/plain')?.trim()||'';
     // Intercept team codes only. Ordinary text pastes keep their
     // normal behavior, including inside search fields and textareas.
@@ -4168,8 +4217,22 @@ const AcademyUI=(() => {
 /* Native dialog backdrops belong to the dialog element. Only a press AND
    release outside its rectangle dismisses it; clicks in padding stay open. */
 const DialogDismiss = {
-  outside(dialog,event){const r=dialog.getBoundingClientRect();return Number.isFinite(event.clientX)&&Number.isFinite(event.clientY)&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom);}
+  outside(dialog,event){
+    if(dialog.getAttribute('closedby')==='none')return false;
+    const r=dialog.getBoundingClientRect();
+    return Number.isFinite(event.clientX)&&Number.isFinite(event.clientY)&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom);
+  }
 };
+const seraphineReminder=document.getElementById('seraphine-reminder');
+seraphineReminder.addEventListener('cancel',event=>event.preventDefault());
+seraphineReminder.querySelector('form').addEventListener('submit',()=>{
+  state.activeComp.seraphineReminderPending=false;
+  save();
+});
+function showSeraphineReminder(){
+  if(state.activeComp?.seraphineReminderPending)seraphineReminder.showModal();
+}
+showSeraphineReminder();
 (() => {
   let pressed=null;
   document.addEventListener('pointerdown',e=>{const d=e.target.closest?.('dialog[open]');pressed=d&&DialogDismiss.outside(d,e)?d:null;},true);
@@ -4257,6 +4320,7 @@ const DialogDismiss = {
       },'Academy plan loaded. Board and inventory kept.');
       dialog?.close();
       if(scrollToPlan)window.scrollTo(0,0);
+      showSeraphineReminder();
     }catch(err){toast(err.message);}
   });
   const unitsDialog=document.createElement('dialog');unitsDialog.id='explore-unit-dialog';unitsDialog.setAttribute('aria-labelledby','unit-dialog-title');

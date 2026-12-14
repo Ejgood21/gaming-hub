@@ -26,7 +26,8 @@ module.exports = function createQuickImport(model) {
       // Preserve physical inventory exactly, including completed items no longer
       // recommended by the new comp. Each owned copy covers only one target.
       plan.queue=[...completed,...pending];plan.pivotIntents={};
-      plan.activeComp={guide:Academy.cleanGuide(choice.guide),id:choice.guide.id,title:choice.guide.title,code,patch:Academy.snapshot.patch,itemPriority:choice.priorities||Academy.priorities(choice.guide)};
+      plan.activeComp={guide:Academy.cleanGuide(choice.guide),id:choice.guide.id,title:choice.guide.title,code,patch:Academy.snapshot.patch,
+        itemPriority:choice.priorities||Academy.priorities(choice.guide),seraphineReminderPending:Academy.finalCompHasSeraphine(choice.guide)};
       return {pending:pending.length,covered};
     }
   };
