@@ -1,6 +1,6 @@
 'use strict';
 
-const {decodeMetaSnapshot} = require('./snapshots');
+const {decodeMetaSnapshot, validMetaEntry} = require('./snapshots');
 
 module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker, PivotPlanner, meta}) {
   const cache=new Map();
@@ -13,7 +13,7 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
   const key=entry=>JSON.stringify([entry.unit,entry.set,entry.patch]);
   const remember=(entry,source)=>{
     const id=key(entry),prior=cache.get(id);
-    if(!prior||source==='live'||entry.updated>=prior.entry.updated)cache.set(id,{entry,source});
+    if(!prior||source==='live'||source==='saved snapshot'||entry.updated>=prior.entry.updated)cache.set(id,{entry,source});
   };
   for(const entry of decodeMetaSnapshot(meta).units)remember(entry,'bundled');
 
@@ -53,10 +53,7 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
         (!Academy.requireLive||data.revision===Academy.revision&&Date.now()-data.fetchedAt<freshness);
     },
     cache(entry,source){
-      if(typeof entry?.unit!=='string'||typeof entry.set!=='string'||typeof entry.patch!=='string'||
-          !Number.isFinite(entry.updated)||!Array.isArray(entry.builds)||!entry.builds.every(b=>
-            Array.isArray(b.items)&&b.items.length===3&&b.items.every(i=>typeof i==='string')&&
-            Number.isFinite(b.score)&&Number.isFinite(b.avg)&&Number.isFinite(b.games)&&/^[SABCD]$/.test(b.tier)))return;
+      if(!validMetaEntry(entry))return;
       const revision=source==='live'?Academy.revision:undefined;
       remember({...entry,revision},source);
     },
@@ -74,6 +71,7 @@ module.exports = function createMetaBuilds({DATA, byId, Academy, OfflineTracker,
       const matching=cache.get(key({unit,set,patch}));
       if(this.isCompatible(matching?.entry))return matching;
       if(!allowStale)return;
+      if(Academy.savedLiveAt)return matching;
       return [...cache.values()].filter(r=>r.entry.unit===unit&&this.isCurrentSet(r.entry))
         .sort((a,b)=>b.entry.updated-a.entry.updated)[0];
     },

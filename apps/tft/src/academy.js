@@ -6,7 +6,7 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
   const coreRecipes=new Map(DATA.items.filter(i=>!i.academyOnly).map(i=>[i.id,[...i.recipe]]));
   /* Public TFT Academy data. Team codes contain champions, never item builds. */
   return {
-    cacheKey:'carousel-academy-v7', snapshot:ACADEMY_BUNDLED, itemMap:new Map(),
+    snapshot:ACADEMY_BUNDLED, itemMap:new Map(),
     requireLive, live:false, revision:0, liveMetaUnit:'',
     isCurrent(){return !requireLive||this.live;},
     normalizeName(s){return String(s).toLowerCase().replace(/[^a-z0-9]/g,'');},
@@ -73,10 +73,11 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
     },
     secondaryTier(guide){
       if(guide.tier!=='X')return null;
-      const {set,patch}=this.snapshot;
-      if(secondaryTiers?.set===set&&secondaryTiers.patch===patch){
+      const {set,patch,academyPatch,academyPatchInferred}=this.snapshot;
+      const tierPatch=academyPatch&&!academyPatchInferred?academyPatch:patch;
+      if(secondaryTiers?.set===set&&secondaryTiers.patch===tierPatch){
         const badge=secondaryTiers.tiers[guide.id];
-        if(/^[ABC]$/.test(badge))return {tier:badge,patch,fromXRow:true};
+        if(/^[ABC]$/.test(badge))return {tier:badge,patch:tierPatch,fromXRow:true};
       }
       if(set!==ACADEMY_BUNDLED.set)return null;
       const saved=ACADEMY_BUNDLED.guides.find(g=>g.id===guide.id);
@@ -171,7 +172,7 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
       const sourceUpdated=String(nodes.find(n=>n?.lastUpdated)?.lastUpdated||'').replace(' ','T');
       const snapshot=this.cleanSnapshot({
         patch:String(nodes.find(n=>n?.patch)?.patch||''),set,source:academySource,sourceUpdated,
-        curatedAt:null,schemaVersion:1,fetchedAt:new Date().toISOString(),
+        curatedAt:null,schemaVersion:1,
         guides:guides.filter(g=>g.isPublic&&Number(g.set)===set&&Array.isArray(g.finalComp)),
         champions:championData.champions,items:itemData.items,augments:augmentData?.augments,traits
       });

@@ -36,7 +36,7 @@ ${definitions}
     }
     return loaded.get(id).exports;
   }
-  const {loadSnapshots, readAcademyCache, refreshLiveData, fetchMetaTFT, fetchMetaEmblem} = require('./snapshots');
+  const {loadSnapshots, restoreLiveCache, snapshotPatchLabel, refreshLiveData, fetchMetaTFT, fetchMetaEmblem} = require('./snapshots');
   const bytes = Uint8Array.from(atob('${embedded}'), c => c.charCodeAt(0));
   const embedded = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const fallback = await new Response(embedded).json();
@@ -48,12 +48,11 @@ ${definitions}
     QueueOrder, PivotPlanner, QuickImport, MetaBuilds, CompFinder, DecisionPlanner,
     PlanAdvisor, AugmentAdvisor, EmblemExplorer, OpenerGuidance, HolderAdvisor
   } = model;
-  try {
-    const cached = readAcademyCache(localStorage.getItem(Academy.cacheKey));
-    if (cached) Academy.useSnapshot(Academy.cleanSnapshot(cached));
-  } catch {
-    // The bundled snapshot remains available offline.
-  }
+  const liveStorage = {
+    getItem: key => localStorage.getItem(key),
+    setItem: (key, value) => localStorage.setItem(key, value)
+  };
+  restoreLiveCache(model, liveStorage);
 ${screens}
 })();
 `;

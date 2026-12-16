@@ -140,7 +140,7 @@ function newGame(){
  state=OfflineTracker.newGame();
  history=[];
  try {
-   for(const key of [KEY,Academy.cacheKey,META_CACHE_KEY,'carousel-offline-preferences-v1']){
+   for(const key of [KEY,'carousel-academy-v7',META_CACHE_KEY,'carousel-offline-preferences-v1']){
      localStorage.removeItem(key);
    }
  } catch {

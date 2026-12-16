@@ -50,7 +50,7 @@
       const data=MetaBuilds.find(name,true)?.entry;
       return data&&(MetaBuilds.isCompatible(data)||!Academy.live||errors[i])?[data]:[];
     });
-    const currentProbe=MetaBuilds.dataFor({champion:Academy.snapshot.champions.find(c=>c.apiName===Academy.liveMetaUnit)?.name});
+    const currentProbe=MetaBuilds.find(Academy.liveMetaUnit,!Academy.live)?.entry;
     const reported=relevant.length?relevant:currentProbe?[currentProbe]:failed?[META_BUNDLED]:[];
     const sources=new Map();
     for(const data of reported){
@@ -89,7 +89,7 @@
       if(revision!==Academy.revision)return;
       const data=MetaBuilds.compact(result.overall,result.items,result.patch);
       if(data.set!=='TFTSet'+set)throw Error('Stats unavailable for this set');
-      if(data.patch!==patch)throw Error(`Stale patch ${data.patch} (Academy ${patch})`);
+      if(data.patch!==patch)throw Error(`Stale patch ${data.patch} (expected MetaTFT ${patch})`);
       data.fetchedAt=Date.now();MetaBuilds.cache(data,'live');mark(id,{error:''});
       try{localStorage.setItem(META_CACHE_KEY,JSON.stringify(MetaBuilds.cached()));}catch{}
     }catch(e){

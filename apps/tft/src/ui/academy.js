@@ -18,14 +18,19 @@ const AcademyUI=(() => {
   bar.after(reference);
   const feedback=document.createElement('p');feedback.id='comp-feedback';feedback.className='quick-import-feedback';feedback.setAttribute('role','status');warning.after(feedback);
   let listed;
+  function dateLabel(value){
+    const date=new Date(value);
+    return Number.isNaN(date.getTime())?'':date.toLocaleString(undefined,{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
+  }
   function status(){
-    const s=Academy.snapshot,updated=new Date(s.sourceUpdated||s.fetchedAt);
-    const label=Number.isNaN(updated.getTime())?'':updated.toLocaleString(undefined,{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
+    const s=Academy.snapshot,patch=snapshotPatchLabel(s),label=dateLabel(s.sourceUpdated);
     const el=document.getElementById('academy-status');
-    el.textContent=checking?'Checking live data…':Academy.live?`Live · Patch ${s.patch}${label?' · updated '+label:''}`:`Saved · Patch ${s.patch}`;
+    el.textContent=checking?'Checking live data…':Academy.live?`Live · ${patch}${label?' · updated '+label:''}`:`Saved · ${patch}`;
     bar.querySelector('#refresh-live-data').disabled=checking;
     warning.hidden=checking||Academy.live;
-    const message=`Live data is unavailable. Showing saved Patch ${s.patch} data.`;
+    const message=Academy.savedLiveAt
+      ? `Live data unavailable — showing saved data from ${dateLabel(Academy.savedLiveAt)} (${patch})`
+      : `Live data is unavailable. Showing saved Patch ${s.patch} data.`;
     if(warning.textContent!==message)warning.textContent=message;
     warning.title=error;
     if(listed!==s){
@@ -33,7 +38,7 @@ const AcademyUI=(() => {
       const guides=s.guides.slice().sort((a,b)=>academyTier(a.tier).rank-academyTier(b.tier).rank||a.title.localeCompare(b.title));
       reference.querySelector('ul').innerHTML=guides.map(g=>`<li>${academyTierBadges(g)} <a href="https://tftacademy.com/tierlist/comps/${encodeURIComponent(g.compSlug)}" target="_blank" rel="noopener">${IconUI.compLabel(g)}</a></li>`).join('');
     }
-    reference.querySelector('summary').textContent=`${Academy.live?'Live Academy tier list':'Saved Academy tier list'} · Set ${s.set} · Patch ${s.patch}`;
+    reference.querySelector('summary').textContent=`${Academy.live?'Live Academy tier list':'Saved Academy tier list'} · Set ${s.set} · ${patch}`;
   }
   const oldRender=render;render=function(){
     oldRender();
@@ -52,14 +57,11 @@ const AcademyUI=(() => {
     const request=new AbortController();
     controller=request;checking=true;error='';
     const signal=AbortSignal.any([request.signal,AbortSignal.timeout(15000)]);
-    const refresh=refreshLiveData(model,{set,signal,fetchJSON:fetch});
+    const refresh=refreshLiveData(model,{set,signal,fetchJSON:fetch,storage:liveStorage});
     render();
     const result=await refresh;
     if(controller!==request)return false;
     checking=false;error=result.notice||'';
-    if(result.updated){
-      try{localStorage.setItem(Academy.cacheKey,JSON.stringify(Academy.snapshot));}catch{}
-    }
     render();
     return result.updated;
   }

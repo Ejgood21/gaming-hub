@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const createModel = require('../src/model');
-const {refreshLiveData, readAcademyCache, decodeMetaSnapshot, loadSnapshots, ACADEMY_TTL_MS} = require('../src/snapshots');
+const {refreshLiveData, decodeMetaSnapshot, loadSnapshots} = require('../src/snapshots');
 const academy = require('../data/academy-18.3b.json');
 const metaFile = require('../data/metatft-18.3b.json');
 const meta = decodeMetaSnapshot(metaFile);
@@ -773,15 +773,6 @@ test('A16: unexpected live Academy format leaves saved data and a notice', async
   assert.equal(m.Academy.snapshot, academy);
   assert.ok(m.CompFinder.evaluate(plan(), guide('Caitlyn Hunters')).selectable);
   assert.deepEqual(m.CompFinder.recommendations(plan()).rows, []);
-});
-
-test('Academy cache requires both the current set and a fresh valid fetch timestamp', () => {
-  const now = Date.parse('2026-11-22T15:00:00Z');
-  const raw = (age, set) => JSON.stringify({...academy, set, fetchedAt:new Date(now-age).toISOString()});
-  assert.equal(readAcademyCache(raw(3000,18),18,now).patch, '18.3b');
-  assert.equal(readAcademyCache(raw(3000,17),18,now), null);
-  assert.equal(readAcademyCache(raw(ACADEMY_TTL_MS,18),18,now), null);
-  assert.equal(readAcademyCache(raw(-1000,18),18,now), null);
 });
 
 test('exact team-code ties favor an ordinary tier unless the X requirement is owned', () => {

@@ -18,6 +18,7 @@ import {checkLuckyKayleHolder,checkNoItemHolder} from './test-support/p135-brows
 const require = createRequire(import.meta.url);
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const liveFixture = require('./test-support/live-fixture');
+const {LIVE_CACHE_KEY} = require('./src/snapshots');
 const academy = require('./data/academy-18.3b.json');
 const core = require('./data/core-items.json');
 const set19Openers = require('./test-support/p141-openers');
@@ -1083,6 +1084,61 @@ async function replayNoItemHolder() {
   }
 }
 
+async function replayLiveCache() {
+  const page = await newPage(390);
+  const options = {academySet:19,academyPatch:'19.1c',metaPatch:'19.2',omitAcademyPatch:true,
+    guideApiReportsPatch:true,guides:set19Openers.guides,assets:set19Openers,allowOtherUnits:true};
+  let respond = liveFixture({...options,guides:[]});
+  await routeFixture(page,url=>respond(url));
+  const emblem = 'DA_Pentakill19_Emblem';
+  await page.route('https://api-hc.metatft.com/tft-explorer-api/unit_items?*',route=>{
+    const {searchParams} = new URL(route.request().url());
+    assert.equal(searchParams.get('patch'),'19.2');
+    assert.equal(searchParams.has('b_patch'),false);
+    return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{data:[
+      {unit_items:`DA_Locke19&${emblem}`,placement_count:[100,0,0,0,0,0,0,0]}
+    ]}});
+  });
+  const warning = page.locator('#live-data-warning'), status = page.locator('#academy-status');
+  await page.goto(origin);
+  await warning.getByText('Live data is unavailable. Showing saved Patch 18.3b data.',{exact:true}).waitFor();
+
+  respond = liveFixture(options);
+  const mixed = 'Academy Patch 19.1c · MetaTFT Patch 19.2';
+  await page.locator('#refresh-live-data').click();
+  await status.getByText(`Live · ${mixed}`).waitFor();
+  assert.equal(await warning.isVisible(),false);
+  await page.locator('#emblem-explore').click();
+  await page.locator(`[data-explore-emblem="${emblem}"]`).click();
+  await page.locator('#emblem-results').getByText(`Live · ${mixed} · ranked by tier`,{exact:true}).waitFor();
+  await page.locator('#emblem-meta-results .emblem-holder strong').getByText('Locke',{exact:true}).waitFor();
+
+  const formattedDate = await page.evaluate(key=>{
+    const saved = JSON.parse(localStorage.getItem(key));
+    saved.fetchedAt = '2026-12-15T15:14:00Z';
+    localStorage.setItem(key,JSON.stringify(saved));
+    return new Date(saved.fetchedAt).toLocaleString(undefined,{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
+  },LIVE_CACHE_KEY);
+  await page.reload();
+  await status.getByText(`Live · ${mixed}`).waitFor();
+  assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).fetchedAt,LIVE_CACHE_KEY),'2026-12-15T15:14:00Z');
+
+  respond = liveFixture({...options,guides:[]});
+  await page.reload();
+  const savedMessage = `Live data unavailable — showing saved data from ${formattedDate} (${mixed})`;
+  await warning.getByText(savedMessage,{exact:true}).waitFor();
+  assert.equal(await status.innerText(),`Saved · ${mixed}`);
+  assert.equal(await page.locator('#academy-source-guides li').count(),set19Openers.guides.length);
+  await Promise.all([
+    page.waitForEvent('domcontentloaded'),
+    page.getByRole('button',{name:'New game',exact:true}).click()
+  ]);
+  await warning.getByText(savedMessage,{exact:true}).waitFor();
+  await page.close();
+  assert.deepEqual(errors,[]);
+  console.log('Live cache, timestamped outage banner, New game fallback and mixed-patch emblem explorer passed');
+}
+
 async function replayLive() {
   for (const width of [390,1440]) {
     const page = await newPage(width,process.env.TFT_BROWSER_IGNORE_HTTPS_ERRORS==='1');
@@ -1097,8 +1153,8 @@ async function replayLive() {
     await page.goto(liveOrigin);
     const status = page.locator('#academy-status');
     const warning = page.locator('#live-data-warning');
-    await status.getByText(/^(Live|Saved) · Patch /).waitFor({timeout:25000});
-    const livePatch = /^Live · Patch (\S+)/.exec(await status.innerText());
+    await status.getByText(/^(Live|Saved) · /).waitFor({timeout:25000});
+    const livePatch = /^Live · (?:.* · MetaTFT )?Patch (\S+)/.exec(await status.innerText());
     assert.ok(livePatch,await warning.getAttribute('title'));
     assert.equal(await warning.isVisible(),false);
 
@@ -1107,13 +1163,14 @@ async function replayLive() {
     const publicGuides = (await guideResponse.json()).guides.filter(g=>g.isPublic && Array.isArray(g.finalComp));
     const set = Math.max(...publicGuides.map(g=>Number(g.set)));
     const guides = publicGuides.filter(g=>Number(g.set)===set);
-    const builds = (await Promise.all(metaItems.map(response=>response.json())))
-      .find(data=>data.tft_set==='TFTSet'+set && data.build_games?.length)?.build_games;
-    assert.ok(builds?.length,'Missing live MetaTFT builds for Set '+set);
-    const patch = builds[0].patch+(builds[0].b_patch_version||'');
+    const stats = (await Promise.all(metaItems.map(response=>response.json())))
+      .find(data=>data.tft_set==='TFTSet'+set && (data.resolved_patch || data.build_games?.length));
+    assert.ok(stats,'Missing live MetaTFT patch metadata for Set '+set);
+    const version = stats.resolved_patch || stats.build_games[0];
+    const patch = version.patch+(version.b_patch_version||'');
     assert.equal(livePatch[1],patch);
-    assert.equal(await page.locator('.academy-reference > summary').innerText(),
-      `Live Academy tier list · Set ${set} · Patch ${patch}`);
+    const summary = await page.locator('.academy-reference > summary').innerText();
+    assert.ok(summary.startsWith(`Live Academy tier list · Set ${set} · `) && summary.endsWith(`Patch ${patch}`),summary);
     const listed = await page.locator('#academy-source-guides li').evaluateAll(rows=>rows.map(row=>[
       row.querySelector('a').textContent,row.querySelector('a').getAttribute('href'),
       row.querySelector('.academy-tier').textContent
@@ -1242,6 +1299,7 @@ async function replayLive() {
 }
 
 try {
+  await replayLiveCache();
   await replayCompIcons();
   await replayAnchorInventory();
   await replayBestHolder();
