@@ -22,7 +22,11 @@ export async function pasteTeamCode(page, code) {
 
 export async function checkNewGame(page, patch, champion) {
   const persisted = () => page.evaluate(key=>JSON.parse(localStorage.getItem(key)),trackerKey);
-  const live = () => page.locator('#academy-status').getByText('Live · Patch '+patch,{exact:false}).waitFor({timeout:25000});
+  const live = async () => {
+    const status = page.locator('#academy-status');
+    await status.getByText(/^Live · /).waitFor({timeout:25000});
+    assert.ok((await status.innerText()).includes(`Patch ${patch}`));
+  };
   const augment = await page.locator('#first-augment option').nth(1).getAttribute('value');
   assert.ok(augment);
   // Load a match with saved augment offers, then populate its board and inventory.
@@ -62,7 +66,7 @@ export async function checkNewGame(page, patch, champion) {
 
   const keys = [trackerKey,...cacheKeys];
   await page.evaluate(([,academy,meta,preferences])=>{
-    if(!localStorage.getItem(academy)) throw new Error('Missing saved Academy snapshot');
+    localStorage.setItem(academy,'{}');
     if(!localStorage.getItem(meta)) localStorage.setItem(meta,'[]');
     localStorage.setItem(preferences,JSON.stringify({shortcuts:false}));
   },keys);

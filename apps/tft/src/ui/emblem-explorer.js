@@ -102,7 +102,7 @@
     results.innerHTML = `<section aria-labelledby="emblem-academy-title">
       <h3 id="emblem-academy-title">TFT Academy comps</h3>
       ${!Academy.isCurrent() ? '<p class="emblem-source">Current Academy routes need a successful live refresh.</p>' :
-        `<p class="emblem-source">Live · Patch ${esc(Academy.snapshot.patch)} · ranked by tier</p>
+        `<p class="emblem-source">Live · ${esc(snapshotPatchLabel(Academy.snapshot))} · ranked by tier</p>
         ${routes.length?`<ol class="emblem-list">${routes.map(({guide,holders})=>`<li class="emblem-route">
           ${compRow(guide,choices)}
           <p>${holders.map(holder=>`${IconUI.championLabel(holder.name,holder.apiName)} · ${labels[holder.use]}`).join(' / ')}</p>

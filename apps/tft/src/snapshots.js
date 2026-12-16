@@ -1,6 +1,7 @@
 'use strict';
 
-const ACADEMY_TTL_MS = 24 * 60 * 60 * 1000;
+const LIVE_CACHE_KEY = 'carousel-live-snapshot';
+const LIVE_CACHE_SCHEMA = 1;
 const files = [
   ['academy', 'data/academy-18.3b.json'],
   ['meta', 'data/metatft-18.3b.json'],
@@ -17,12 +18,64 @@ function validAcademy(snapshot) {
     Array.isArray(snapshot.items) && snapshot.items.length > 0 && snapshot.items.length <= 1000;
 }
 
-function readAcademyCache(raw, expectedSet, now = Date.now()) {
-  const snapshot = JSON.parse(raw || 'null');
-  const fetchedAt = Date.parse(snapshot?.fetchedAt);
-  const age = now - fetchedAt;
-  return validAcademy(snapshot) && (expectedSet===undefined||snapshot.set===expectedSet) && age >= 0 && age < ACADEMY_TTL_MS
-    ? snapshot : null;
+function validMetaEntry(entry) {
+  return typeof entry?.unit === 'string' && typeof entry.set === 'string' && typeof entry.patch === 'string' &&
+    Number.isFinite(entry.updated) && Array.isArray(entry.builds) && entry.builds.every(build =>
+      Array.isArray(build?.items) && build.items.length === 3 && build.items.every(item => typeof item === 'string') &&
+      Number.isFinite(build.score) && Number.isFinite(build.avg) && Number.isFinite(build.games) && /^[SABCD]$/.test(build.tier));
+}
+
+function validCachedSnapshot(snapshot) {
+  const string = value => typeof value === 'string';
+  const list = (values, valid) => Array.isArray(values) && values.every(valid);
+  const named = asset => string(asset?.apiName) && string(asset.name);
+  const unit = value => string(value?.apiName) && list(value.items, string);
+  return validAcademy(snapshot) && patchId(snapshot.patch) === snapshot.patch &&
+    (snapshot.academyPatch === undefined || immediatelyBefore(snapshot.academyPatch, snapshot.patch)) &&
+    list(snapshot.champions, champion => named(champion) && list(champion.traits, string) && list(champion.traitKeys, string)) &&
+    list(snapshot.items, item => named(item) && string(item.type) && list(item.composition, string)) &&
+    list(snapshot.augments, augment => named(augment) && list(augment.stages, string)) &&
+    list(snapshot.traits, trait => string(trait?.id) && string(trait.name)) &&
+    list(snapshot.guides, guide => string(guide?.id) && string(guide.title) && guide.set === snapshot.set &&
+      string(guide.tier) && string(guide.style) && string(guide.difficulty) && string(guide.compSlug) &&
+      string(guide.mainChampion?.apiName) && list(guide.finalComp, unit) && list(guide.altBuilds, unit) &&
+      list(guide.earlyComp, unit) && list(guide.levelUpUnits, unit) && list(guide.maxCap, unit) &&
+      list(guide.carousel, choice => string(choice?.apiName)) && list(guide.augments, augment => string(augment?.apiName)) &&
+      list(guide.augmentTypes, string) && list(guide.tips, tip => string(tip?.stage) && string(tip.tip)));
+}
+
+function readLiveCache(storage, minimumSet) {
+  try {
+    const saved = JSON.parse(storage.getItem(LIVE_CACHE_KEY));
+    const {schemaVersion, fetchedAt, snapshot, stats} = saved || {};
+    if (schemaVersion === LIVE_CACHE_SCHEMA && typeof fetchedAt === 'string' && Number.isFinite(Date.parse(fetchedAt)) &&
+        validCachedSnapshot(snapshot) && snapshot.set >= minimumSet && validMetaEntry(stats) &&
+        stats.set === 'TFTSet' + snapshot.set && stats.patch === snapshot.patch &&
+        snapshot.champions.some(champion => champion.apiName === stats.unit)) return saved;
+  } catch {
+    // Storage can be unavailable, or contain an incomplete or invalid entry.
+  }
+  return null;
+}
+
+function restoreLiveCache({Academy, MetaBuilds, ACADEMY_BUNDLED}, storage) {
+  const saved = readLiveCache(storage, ACADEMY_BUNDLED.set);
+  const snapshot = saved?.snapshot || ACADEMY_BUNDLED;
+  if (Academy.snapshot !== snapshot) Academy.useSnapshot(snapshot);
+  Academy.savedLiveAt = saved?.fetchedAt;
+  Academy.liveMetaUnit = saved?.stats.unit || '';
+  if (saved) MetaBuilds.cache({...saved.stats, fetchedAt: Date.parse(saved.fetchedAt)}, 'saved snapshot');
+}
+
+function saveLiveCache(storage, {snapshot, stats}, fetchedAt) {
+  try {
+    const prior = readLiveCache(storage, snapshot.set);
+    if (prior && JSON.stringify(prior.snapshot) === JSON.stringify(snapshot) &&
+        JSON.stringify(prior.stats) === JSON.stringify(stats)) return;
+    storage.setItem(LIVE_CACHE_KEY, JSON.stringify({schemaVersion: LIVE_CACHE_SCHEMA, fetchedAt, snapshot, stats}));
+  } catch {
+    // A failed write leaves the previous value and the current live render intact.
+  }
 }
 
 function decodeMetaSnapshot(snapshot) {
@@ -87,22 +140,43 @@ function numericPatch(patch) {
   return patch.replace(/[a-z]$/, '');
 }
 
+function immediatelyBefore(previous, current) {
+  if (!previous || patchId(previous) !== previous) return false;
+  const [previousMajor, previousMinor] = numericPatch(previous).split('.').map(Number);
+  const [currentMajor, currentMinor] = numericPatch(current).split('.').map(Number);
+  return previousMajor === currentMajor && previousMinor + 1 === currentMinor;
+}
+
 function gamePatch(row) {
   return Array.isArray(row.patch) ? patchId(...row.patch) : patchId(row.patch);
 }
 
+function patchDays(overall) {
+  return (overall.games || []).filter(row => row.count > 0 && Number.isInteger(row.day) && row.day > 0);
+}
+
 function metaPatch(overall, items) {
-  const days = (overall.games || []).filter(row => row.count > 0 && Number.isInteger(row.day) && row.day > 0);
+  const days = patchDays(overall);
   const newest = Math.min(...days.map(row => row.day));
   const latest = days.filter(row => row.day === newest).map(gamePatch).sort();
-  // Daily games can span a letter revision rollout. Builds must be on the newest revision.
-  const patch = latest.at(-1);
-  const base = numericPatch(patch || '');
   const builds = new Set((items.build_games || []).map(row => patchId(row.patch, row.b_patch_version)));
-  // With no recorded builds, only the overall stats carry patch metadata.
   const emptyWithoutBuildPatch = Array.isArray(items.builds) && items.builds.length === 0 && builds.size === 0;
-  if (!base || latest.some(id => numericPatch(id) !== base) ||
-      (!emptyWithoutBuildPatch && (builds.size !== 1 || !builds.has(patch)))) {
+  let patch = latest.at(-1) || '';
+  if (latest.some(id => numericPatch(id) !== numericPatch(patch))) {
+    // During a numeric rollout the daily counts overlap. Verify the API's
+    // resolved patch against the latest games and the actual build rows.
+    const overallResolved = overall.resolved_patch;
+    const version = items.resolved_patch || (emptyWithoutBuildPatch ? overallResolved : undefined);
+    const resolved = patchId(version?.patch, version?.b_patch_version);
+    const resolvedBase = numericPatch(resolved);
+    if (!latest.includes(resolved) || !resolved ||
+        (overallResolved && patchId(overallResolved.patch, overallResolved.b_patch_version) !== resolved) ||
+        latest.some(id => numericPatch(id) === resolvedBase ? id > resolved : !immediatelyBefore(id, resolved))) {
+      throw new Error('MetaTFT returned inconsistent current patch data');
+    }
+    patch = resolved;
+  }
+  if (!patch || (!emptyWithoutBuildPatch && (builds.size !== 1 || !builds.has(patch)))) {
     throw new Error('MetaTFT returned inconsistent current patch data');
   }
   return patch;
@@ -138,16 +212,34 @@ async function fetchMetaEmblem(emblem, patch, {fetchJSON, signal = AbortSignal.t
 
 // Academy's current guide API omits the patch ID. Require an Academy update
 // inside a full day of MetaTFT's current numeric patch window in that case.
-function guideUpdateMatchesPatch(sourceUpdated, overall, patch) {
-  const updated = Date.parse(sourceUpdated);
+function guideUpdateWithinDays(updated, overall, days) {
   const today = Math.floor(Number(overall.updated) / dayMs) * dayMs;
-  const days = (overall.games || []).filter(row => row.count > 0 && Number.isInteger(row.day) && row.day > 0);
+  return days >= 1 && updated >= today - (days - 1) * dayMs && updated <= Number(overall.updated);
+}
+
+function guideUpdateMatchesPatch(updated, overall, patch) {
+  const days = patchDays(overall);
   const base = numericPatch(patch);
   const latestOther = Math.min(...days.filter(row => numericPatch(gamePatch(row)) !== base).map(row => row.day));
   const oldestCurrent = Math.max(...days.filter(row => numericPatch(gamePatch(row)) === base).map(row => row.day));
   const firstFullDay = Math.min(latestOther - 1, oldestCurrent);
-  return firstFullDay >= 1 && updated >= today - (firstFullDay - 1) * dayMs &&
-    updated <= Number(overall.updated);
+  return guideUpdateWithinDays(updated, overall, firstFullDay);
+}
+
+function guideUpdateDuringRollout(updated, overall, patch) {
+  // With an opaque Academy page response, require an update on an observed
+  // overlap day of this rollout and keep the Academy patch explicitly unknown.
+  const days = patchDays(overall);
+  const newest = Math.min(...days.map(row => row.day));
+  const base = numericPatch(patch);
+  const previousRows = days.filter(row => immediatelyBefore(gamePatch(row), patch));
+  const previous = previousRows.filter(row => row.day === newest).map(gamePatch).sort().at(-1);
+  if (!previous || !days.some(row => row.day === newest && numericPatch(gamePatch(row)) === base)) return;
+  const currentDays = new Set(days.filter(row => numericPatch(gamePatch(row)) === base).map(row => row.day));
+  const mixedDays = new Set(previousRows.filter(row => currentDays.has(row.day)).map(row => row.day));
+  const today = Math.floor(Number(overall.updated) / dayMs) * dayMs;
+  const guideDay = 1 + Math.floor((today - Math.floor(updated / dayMs) * dayMs) / dayMs);
+  if (updated <= Number(overall.updated) && mixedDays.has(guideDay)) return previous;
 }
 
 function verificationUnit(guides, champions) {
@@ -201,14 +293,19 @@ async function refreshAcademy(academy, {fetchJSON, set, compactMeta, signal = Ab
     const guideUpdated = currentGuides.map(guide => String(guide.updated || '').replace(' ', 'T'))
       .filter(date => Number.isFinite(Date.parse(date))).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
     const sourceUpdated = guideData.lastUpdated || nodes.find(node => node?.lastUpdated)?.lastUpdated || guideUpdated;
-    if (reportedPatch ? academyPatch !== meta.patch && academyPatch !== numericPatch(meta.patch) :
-        !guideUpdateMatchesPatch(String(sourceUpdated).replace(' ', 'T'), meta.overall, meta.patch)) {
-      throw new Error('Academy and MetaTFT patches could not be matched');
-    }
+    const guideTimestamp = Date.parse(String(sourceUpdated).replace(' ', 'T'));
+    const patchesMatch = reportedPatch ? academyPatch === meta.patch || academyPatch === numericPatch(meta.patch)
+      : guideUpdateMatchesPatch(guideTimestamp, meta.overall, meta.patch);
+    const mixedPatch = immediatelyBefore(academyPatch, meta.patch) ? academyPatch : undefined;
+    const rolloutPatch = !reportedPatch && !patchesMatch
+      ? guideUpdateDuringRollout(guideTimestamp, meta.overall, meta.patch) : undefined;
+    if (!patchesMatch && !mixedPatch && !rolloutPatch) throw new Error('Academy and MetaTFT patches could not be matched');
     const traits = Array.isArray(traitData?.traits) && traitData.traits.length
       ? traitData.traits : guideSet === previous.set ? previous.traits : [];
     const snapshot = academy.normalize([{guides: currentGuides, patch: meta.patch, lastUpdated: sourceUpdated}],
       champions, items, augments, traits);
+    if (mixedPatch || rolloutPatch) snapshot.academyPatch = mixedPatch || rolloutPatch;
+    if (rolloutPatch) snapshot.academyPatchInferred = true;
     const stats = compactMeta(meta.overall, meta.items, meta.patch);
     signal.throwIfAborted();
     return {updated: true, snapshot, stats};
@@ -217,18 +314,29 @@ async function refreshAcademy(academy, {fetchJSON, set, compactMeta, signal = Ab
   }
 }
 
-async function refreshLiveData({Academy, MetaBuilds}, options) {
+function snapshotPatchLabel({patch, academyPatch, academyPatchInferred}) {
+  if (!academyPatch) return `Patch ${patch}`;
+  const academy = academyPatchInferred ? `Academy patch unreported (overlap with ${academyPatch})` : `Academy Patch ${academyPatch}`;
+  return `${academy} · MetaTFT Patch ${patch}`;
+}
+
+async function refreshLiveData(model, {storage, ...options}) {
+  const {Academy, MetaBuilds} = model;
   const revision = ++Academy.revision;
   Academy.live = false;
   const result = await refreshAcademy(Academy, {...options, compactMeta: MetaBuilds.compact});
   if (revision !== Academy.revision) return {updated: false, superseded: true};
   if (result.updated) {
+    const fetchedAt = new Date();
     Academy.useSnapshot(result.snapshot);
-    MetaBuilds.cache({...result.stats, fetchedAt: Date.now()}, 'live');
+    MetaBuilds.cache({...result.stats, fetchedAt: fetchedAt.getTime()}, 'live');
     Academy.liveMetaUnit = result.stats.unit;
+    Academy.savedLiveAt = undefined;
     Academy.live = true;
-  }
+    if (storage) saveLiveCache(storage, result, fetchedAt.toISOString());
+  } else if (storage) restoreLiveCache(model, storage);
   return result;
 }
 
-module.exports = {ACADEMY_TTL_MS, files, academySource, validAcademy, readAcademyCache, decodeMetaSnapshot, loadSnapshots, refreshLiveData, fetchMetaTFT, fetchMetaEmblem};
+module.exports = {LIVE_CACHE_KEY, files, academySource, validAcademy, validMetaEntry, restoreLiveCache, snapshotPatchLabel,
+  decodeMetaSnapshot, loadSnapshots, refreshLiveData, fetchMetaTFT, fetchMetaEmblem};
