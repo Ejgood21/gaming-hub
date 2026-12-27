@@ -49,7 +49,12 @@ async function checkUnrecommendedEmblem(page, id, name) {
   const below=advice.locator(`[data-holder-item="${id}"]`).filter({hasText:'Below threshold'});
   await line.or(below).waitFor({timeout:60000});
   await checkItemIcons(line.or(below).locator('.item-icon'));
-  assert.equal(await below.locator('[data-choose-comp]').count(),0);
+  if(await below.count()){
+    assert.match(await below.locator('h3').innerText(),/can hold this item/);
+    for(const action of await below.getByRole('button',{name:/^Switch goal to /}).all()){
+      assert.equal(await action.isEnabled(),true);
+    }
+  }
 }
 
 export async function checkLiveHolderAdvice(page, width) {
@@ -68,14 +73,14 @@ export async function checkLiveHolderAdvice(page, width) {
   const pivot=verdict.getByRole('button',{name:/^Switch goal to /});
   const tier=await verdict.locator('.build-tier').innerText();
   const recommendsPivot=(await verdict.locator('h3').innerText()).startsWith('Pivot to ');
-  assert.equal(await pivot.count(),Number(recommendsPivot));
-  if (!recommendsPivot) {
+  if (!await pivot.count()) {
+    assert.equal(recommendsPivot,false);
     if (/^[SA]$/.test(tier)) assert.ok((await verdict.locator('h3').innerText()).endsWith(initial));
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
     console.log(`${width} × 844 · live emblem holder (${tier} tier) and item icon tooltips passed`);
     return;
   }
-  assert.match(tier,/^[SA]$/);
+  if(recommendsPivot)assert.match(tier,/^[SA]$/);
   const destination=(await pivot.innerText()).replace(/^Switch goal to /,'');
   assert.notEqual(destination,initial);
   if(width===390)await pivot.tap();

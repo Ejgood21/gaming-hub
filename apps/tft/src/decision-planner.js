@@ -2,8 +2,8 @@
 
 module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdvisor, CompFinder, OfflineTracker, Tracker, QueueOrder, LootTracker, DATA, byId, componentOrder}) {
   /* Bounded whole-bench search. Scores are local fit utilities, never win odds.
-     Academy remains the baseline; only evidenced, compatible Meta S/A alternatives
-     can change a named champion's remaining build. All writes are explicit. */
+     Recommendations use Academy and compatible Meta S/A alternatives.
+     An explicitly chosen item may use any compatible recorded Meta build. */
   return {
     same:(a,b)=>Academy.normalizeName(a||'')===Academy.normalizeName(b||''),
     copies:(ids,id)=>ids.filter(x=>x===id).length,
@@ -12,13 +12,13 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
     subtract(ids,owned){const out=[...ids];for(const id of owned){let at=out.indexOf(id);if(at<0)at=out.findIndex(x=>Academy.itemMatches(x,id));if(at<0)return null;out.splice(at,1);}return out;},
     commitments(plan,name){const pending=this.pending(plan,name).map(q=>q.item);return (plan.pivotIntents?.[Academy.normalizeName(name)]||[]).filter(id=>pending.includes(id));},
     missing(ids,pool){let n=0;pool={...pool};for(const id of ids)for(const c of byId[id].recipe){if(pool[c]>0)pool[c]--;else n++;}return n;},
-    builds(plan,name,{item='',allowSpecial=false,keepIntents=true}={}){
+    builds(plan,name,{item='',allowSpecial=false,keepIntents=true,recommendedOnly=true}={}){
       const data=MetaBuilds.dataFor({champion:name}),unit=MetaBuilds.champion(name);
       if(!unit||data?.unit!==unit.apiName||!MetaBuilds.isCompatible(data))return [];
       const equipped=this.equipped(plan,name),pending=this.pending(plan,name).map(q=>q.item),intents=keepIntents?this.commitments(plan,name):[];
       const seen=new Set(),result=[];
       for(const b of data.builds){
-        if(!['S','A'].includes(b.tier)||b.games<100)continue;
+        if(recommendedOnly&&(!MetaBuilds.isRecommendedTier(b.tier)||b.games<100))continue;
         const ids=b.items.map(id=>Academy.itemMap.get(id));if(ids.some(id=>!byId[id]))continue;
         if(ids.reduce((n,id)=>n+CompFinder.slotCost(id),0)>3)continue;
         const rest=this.subtract(ids,equipped);if(!rest||!rest.length||!MetaBuilds.fits(rest,intents)||item&&!rest.includes(item))continue;
@@ -29,14 +29,15 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
       }
       // Keep evidence important without making every tiny statistical difference
       // more important than several missing components or an existing plan.
-      const utility=b=>({S:12,A:9}[b.tier])+Math.max(-1,Math.min(1,b.score))*4+b.retained*1.8-b.missing*.65;
-      return result.sort((a,b)=>utility(b)-utility(a)||b.games-a.games||a.items.join().localeCompare(b.items.join()));
+      const band=b=>MetaBuilds.isRecommendedTier(b.tier)?0:CompFinder.tierRank(b.tier);
+      const utility=b=>({S:12,A:9}[b.tier]??0)+Math.max(-1,Math.min(1,b.score))*4+b.retained*1.8-b.missing*.65;
+      return result.sort((a,b)=>band(a)-band(b)||utility(b)-utility(a)||b.games-a.games||a.items.join().localeCompare(b.items.join()));
     },
-    pivot(plan,name,id){
+    pivot(plan,name,id,{recommendedOnly=false}={}){
       if(!byId[id])return null;
       // The newly selected item is an additional commitment beside equipment.
       // Existing unfinished intentions may be replaced by this explicit pivot.
-      return this.builds(plan,name,{item:id,allowSpecial:true,keepIntents:false})[0]||null;
+      return this.builds(plan,name,{item:id,allowSpecial:true,keepIntents:false,recommendedOnly})[0]||null;
     },
     applyBuild(plan,choice){
       const pending=this.pending(plan,choice.champion),pool=[...pending],replacements=choice.remaining.map(id=>{
@@ -210,7 +211,7 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
             if(score>best.score)best={score,champion:name,reason,guide:g};
           }
         }
-        if(guide)for(const name of names){const b=this.pivot(plan,name,item.id);if(b){const score=(b.tier==='S'?62:53)+Math.min(3,b.score)+b.retained; if(score>best.score)best={score,champion:name,reason:'MetaTFT '+b.tier+' combination',guide,build:b};}}
+        if(guide)for(const name of names){const b=this.pivot(plan,name,item.id,{recommendedOnly:true});if(b){const score=(b.tier==='S'?62:53)+Math.min(3,b.score)+b.retained; if(score>best.score)best={score,champion:name,reason:'MetaTFT '+b.tier+' combination',guide,build:b};}}
         return {item,...best};
       }).sort((a,b)=>b.score-a.score||a.item.name.localeCompare(b.item.name));
     },

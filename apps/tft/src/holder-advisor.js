@@ -97,6 +97,19 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
       const checked=new Set(unitsIn(candidates));
       const outside=scan([...playableUnits()].filter(unit=>!checked.has(unit)),item,request,compareBuild);
       if(outside.status!=='checked')return outside;
+      if(outside.match){
+        const manualGuides=Academy.snapshot.guides.filter(guide=>{
+          if(!itemedRoster(guide).some(unit=>!checked.has(unit)))return false;
+          const {entries,missing}=Academy.build(guide);
+          return entries.length&&!missing.length;
+        }).sort((a,b)=>CompFinder.tierRank(a.tier)-CompFinder.tierRank(b.tier)||a.title.localeCompare(b.title));
+        const manualUnits=[...new Set(manualGuides.flatMap(itemedRoster))].filter(unit=>!checked.has(unit));
+        const match=MetaBuilds.bestHolder(manualUnits,item,compareBuild);
+        if(match){
+          const guide=manualGuides.find(guide=>itemedRoster(guide).includes(match.unit));
+          return {status:'checked',match,guide,manualOnly:true};
+        }
+      }
       return {status:outside.match?'outside':outside.unmapped||unmapped?'unavailable':'none'};
     }
   };

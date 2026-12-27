@@ -729,8 +729,8 @@ async function replayBestHolder() {
           ['DA_IonicSpark|DA_WarmogsArmor|DA_GargoyleStoneplate',161],
           ['DA_RedBuff|DA_IonicSpark|DA_WarmogsArmor',100],
           ['DA_RedBuff|DA_Quicksilver|DA_WarmogsArmor',75],
-          ['DA_RedBuff|DA_IonicSpark|DA_Crownguard',50],
-          ['DA_RedBuff|DA_IonicSpark|DA_GargoyleStoneplate',25]
+          ['DA_RedBuff|DA_IonicSpark|DA_BlueBuff',50],
+          ['DA_RedBuff|DA_IonicSpark|DA_BrambleVest',25]
         ]) data.builds.push({buildNames,places:[0,0,0,fourths,200-fourths,0,0,0]});
         data.items.push({places:[0,0,0,200,0,0,0,0]});
       }
@@ -786,6 +786,24 @@ async function replayBestHolder() {
     await checkTierGroups(dialog.locator('#reference-results'),['S','S','S','A','B','C','D']);
     await checkItemIcons(dialog.locator('.reference-items .build-item'));
     await close();
+
+    for (const [item,id,tier] of [['Quicksilver','Quicksilver','B'],['Blue Buff','BlueBuff','C'],['Bramble Vest','BrambleVest','D']]) {
+      await page.getByRole('button',{name:'Open Taric item builds',exact:true}).click();
+      await dialog.getByRole('button',{name:'Pivot to an item…',exact:true}).click();
+      const pivot = page.getByRole('dialog',{name:'Pivot Taric',exact:true});
+      await pivot.getByRole('searchbox',{name:'Find a pivot item'}).fill(item);
+      const choice = pivot.locator('.decision-row').filter({has:page.getByText(item,{exact:true})});
+      assert.equal(await choice.locator('.build-tier').innerText(),tier);
+      await choice.getByRole('button',{name:'Plan pivot',exact:true}).click();
+      const confirmation = page.getByRole('dialog',{name:'Confirm item pivot',exact:true});
+      if(await confirmation.isVisible())await confirmation.getByRole('button',{name:'Confirm',exact:true}).click();
+      await pivot.waitFor({state:'hidden'});
+      await close();
+      const saved = await page.evaluate(()=>JSON.parse(localStorage.getItem('carousel-tracker-v1')));
+      assert.deepEqual(saved.pivotIntents.taric,[id]);
+      assert.ok(saved.queue.some(row=>row.champion==='Taric'&&row.item===id&&!row.done));
+      await page.getByRole('button',{name:/Undo/}).click();
+    }
     await page.getByRole('button',{name:'Pivot Bloodthirster for Taric',exact:true}).click();
     await page.locator('#pivot-search').fill('Quicksilver');
     const replacement = page.locator('.pivot-option').filter({has:page.getByRole('heading',{name:'Quicksilver',exact:true})});
@@ -806,8 +824,43 @@ async function replayBestHolder() {
     assert.equal(await unassigned.isVisible(),false);
     await page.close();
     assert.deepEqual(errors,[]);
-    console.log(`${width} × 844 · All five tiers, S/A threshold, Red Buff holders, and item tooltips passed · zero console errors`);
+    console.log(`${width} × 844 · All five tiers, S/A threshold, B–D manual pivots, Red Buff holders, and item tooltips passed · zero console errors`);
   }
+}
+
+async function replayManualGoals() {
+  const page = await newPage(390);
+  const source = academy.guides.find(guide=>guide.title==='Ahri Morgana');
+  const guides = ['S','A','B','C','X'].map(tier=>({...source,id:`fixture-${tier}`,title:`${tier} Route`,tier}));
+  await routeFixture(page,liveFixture({guides,allowOtherUnits:true}));
+  await page.goto(origin);
+  await page.locator('#academy-status').getByText(/^Live · Patch /).waitFor();
+  const ranked = page.locator('#comp-suggestions');
+  await ranked.getByRole('button',{name:'Choose S Route',exact:true}).waitFor();
+  const original = await ranked.locator('h3').allTextContents();
+  assert.equal(original.includes('C Route'),false);
+  assert.equal(await ranked.getByRole('button',{name:'Choose X Route',exact:true}).isEnabled(),false);
+
+  const results = page.locator('#finder-goal-results');
+  const search = page.getByRole('searchbox',{name:'Search comps or champions'});
+  await search.fill('Morgana');
+  for(const tier of ['S','A','B','C','X']){
+    const choice=results.locator('.comp-suggestion').filter({has:page.getByRole('heading',{name:`${tier} Route`,exact:true})});
+    assert.equal(await choice.locator(`.academy-tier.tier-${tier}`).innerText(),tier);
+    assert.equal(await choice.getByRole('button').isEnabled(),true);
+  }
+  await search.clear();
+  assert.deepEqual(await ranked.locator('h3').allTextContents(),original);
+  for(const tier of ['B','C','X']){
+    await search.fill(`${tier} Route`);
+    await results.getByRole('button',{name:`Choose ${tier} Route`,exact:true}).click();
+    await page.locator('#app-title .comp-name').getByText(`${tier} Route`,{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Explore builds',exact:true}).click();
+    assert.equal(await search.inputValue(),'');
+  }
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log('Manual Academy goal search passed for all tiers, with the default ranking and X requirement preserved.');
 }
 
 async function replayCompIcons() {
@@ -1303,6 +1356,7 @@ try {
   await replayCompIcons();
   await replayAnchorInventory();
   await replayBestHolder();
+  await replayManualGoals();
   await replayNoItemHolder();
   if (process.argv.includes('--live')) await replayLive();
   else {

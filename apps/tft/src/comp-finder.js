@@ -290,6 +290,20 @@ module.exports = function createCompFinder(model) {
           'Add your first augment after choosing it to check for a more specific direction.'
         ]};
     },
+    searchGoals(plan,query){
+      const term=Academy.normalizeName(query);
+      if(!term||!Academy.isCurrent())return [];
+      const names=new Map(Academy.snapshot.champions.map(unit=>[unit.apiName,unit.name]));
+      return Academy.snapshot.guides.filter(guide=>{
+        const roster=[...guide.finalComp,...(guide.earlyComp||[])];
+        const labels=[guide.title,...roster.map(unit=>names.get(unit.apiName)||'')];
+        return labels.some(label=>Academy.normalizeName(label).includes(term));
+      }).sort((a,b)=>this.tierRank(a.tier)-this.tierRank(b.tier)||a.title.localeCompare(b.title))
+        .map(guide=>{
+          const {entries,missing}=Academy.build(guide);
+          return {guide,selectable:!!entries.length&&!missing.length,gateReason:this.requirements(plan,guide).gateReason};
+        });
+    },
     ranked(plan,{tierOnly=false}={}){
       if(!Academy.isCurrent())return [];
       const rows=Academy.snapshot.guides.filter(g=>['S','A','B','X'].includes(g.tier))
@@ -319,11 +333,11 @@ module.exports = function createCompFinder(model) {
         const seen=new Set();beam=next.sort((a,b)=>b.score-a.score||b.used.length-a.used.length||b.ready.length-a.ready.length).filter(s=>{const key=componentOrder.map(c=>s.pool[c]||0).join(',');if(seen.has(key))return false;seen.add(key);return true;}).slice(0,40);
       }return beam[0];
     },
-    choose(plan,id){
+    choose(plan,id,{allowUnmetRequirements=false}={}){
       if(!Academy.isCurrent())throw new Error('Refresh live data to choose a current comp.');
       const guide=Academy.snapshot.guides.find(g=>g.id===id);if(!guide)throw new Error('This comp is no longer available.');
       const fit=this.evaluate(plan,guide);if(!fit.selectable)throw new Error('This guide’s items are not available yet.');
-      if(fit.blocked)throw new Error(fit.gateReason);
+      if(fit.blocked&&!allowUnmetRequirements)throw new Error(fit.gateReason);
       // Preserve every physical item, and import the remaining variant scored in
       // discovery. Empty holder fields adopt the suggested destination.
       for(const p of fit.placements){const q=plan.queue.find(q=>q.uid===p.uid);if(q&&!q.champion)q.champion=p.champion;}

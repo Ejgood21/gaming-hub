@@ -17,12 +17,12 @@ const goal=guide('Goal','A',[unit(ahri,['DA_Deathblade']),unit(morgana)]);
 const high=guide('Higher fit','A',[unit(caitlyn,['DA_InfinityEdge'])]);
 const less=guide('Lower fit','A',[unit(taric,['DA_WarmogsArmor'])]);
 
-function setup(goalGuide=goal) {
+function setup(goalGuide=goal,others=[high,less]) {
   const {Academy,MetaBuilds,CompFinder,HolderAdvisor}=createModel({
     academy,core,meta:{units:[]},requireLive:true
   });
   const emblem=academy.items.find(i=>i.apiName===brawler);
-  Academy.useSnapshot({...academy,guides:[goalGuide,high,less],
+  Academy.useSnapshot({...academy,guides:[goalGuide,...others],
     champions:academy.champions.filter(c=>[ahri,morgana,caitlyn,taric].includes(c.apiName)),
     items:[...academy.items,{...emblem,apiName:placeholder,name:'Generic Emblem'}]});
   Academy.live=true;
@@ -55,6 +55,20 @@ test('an emblem consults comp tier and owned-item fit before holder tier and gam
   rows[0].guide=less;
   rows[0].itemScore=23;
   assert.equal(find(brawler,true,rows).match.unit,taric);
+});
+
+test('a holder in a C-tier comp is available as a manual emblem pivot',()=>{
+  const lower={...less,tier:'C'};
+  const {cache,find,plan,CompFinder}=setup(goal,[high,lower]);
+  cache(ahri,[]);
+  cache(morgana,[]);
+  cache(caitlyn,[]);
+  cache(taric,[build(brawler,'B')]);
+  assert.ok(CompFinder.ranked(plan).every(row=>row.guide.id!==lower.id));
+  const result=find(brawler,true);
+  assert.equal(result.guide.id,lower.id);
+  assert.equal(result.match.build.tier,'B');
+  assert.equal(result.manualOnly,true);
 });
 
 test('off-plan holder stats come from guide-itemed units in the goal',()=>{
