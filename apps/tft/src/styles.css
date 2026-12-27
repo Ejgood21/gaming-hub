@@ -238,7 +238,7 @@
 .topright{gap:0;flex:0 1 auto;min-width:0;max-width:100%}
 .topright .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .topright :is(.actions,.game-actions,.site-actions)>button{
-  font-size:12px;line-height:16px;padding:7px 8px;min-height:var(--control-height);
+  font-size:12px;line-height:16px;padding:7px 8px;min-height:44px;
   border-radius:var(--control-radius)
 }
 #explore-mode{background:#233a2e;color:#d9f0df;border-color:#63806b;font-weight:650}
