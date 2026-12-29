@@ -213,6 +213,26 @@ test('A4: Inferno emblem and Lux 1★ unlock Inferno Fast 9', () => {
   assert.deepEqual(row.missingEmblems, []);
 });
 
+test('manual goal search covers all Academy tiers without changing default requirements', () => {
+  const {Academy,CompFinder} = model();
+  const source = guide('Ahri Morgana');
+  const guides = ['S','A','B','C','X'].map(tier=>({...source,id:`fixture-${tier}`,title:`Fixture ${tier}`,tier}));
+  Academy.useSnapshot({...academy,guides});
+  const input = plan();
+  const rows = CompFinder.searchGoals(input,'Ahri');
+  assert.deepEqual(new Set(rows.map(row=>row.guide.tier)),new Set(['S','A','B','C','X']));
+  assert.ok(rows.every(row=>row.selectable));
+  const situational = rows.find(row=>row.guide.tier==='X');
+  assert.match(situational.gateReason,/Situational/);
+  assert.throws(()=>CompFinder.choose(input,situational.guide.id),/Situational/);
+  assert.deepEqual(CompFinder.recommendations(input).rows.map(row=>row.guide.tier),['S','A','B','X']);
+  for(const {guide} of rows){
+    CompFinder.choose(input,guide.id,{allowUnmetRequirements:true});
+    assert.equal(input.activeComp.id,guide.id);
+    assert.ok(input.queue.length);
+  }
+});
+
 test('A5: radiant Rageblade covers exactly one normal Rageblade target', () => {
   const {Academy, CompFinder} = model();
   const radiant = Academy.itemMap.get('DA_GuinsoosRagebladeRadiant');
@@ -756,6 +776,32 @@ test('A14: stale MetaTFT is available to the reference and excluded from pivots'
   MetaBuilds.cache({...diana, patch: academy.patch}, 'test');
   assert.ok(DecisionPlanner.builds(input, 'Diana').length);
   assert.ok(MetaBuilds.referenceBuilds('Diana').every(b => !b.stalePatch));
+});
+
+test('only manual item pivots can use B–D MetaTFT builds', () => {
+  const {CompFinder,DecisionPlanner,MetaBuilds} = model();
+  const rows = [['S','InfinityEdge'],['A','GuinsoosRageblade'],['B','Quicksilver'],['C','Deathblade'],['D','BrambleVest']];
+  MetaBuilds.cache({
+    unit:'DA_18_Ahri',set:'TFTSet18',patch:academy.patch,updated:Date.now(),
+    builds:rows.map(([tier,item])=>({
+      tier,items:[`DA_${item}`,'DA_IonicSpark','DA_JeweledGauntlet'],avg:4.5,score:.2,
+      games:MetaBuilds.isRecommendedTier(tier)?200:60
+    }))
+  },'test');
+  const goal = plan({queue:[queue('IonicSpark',{done:true,champion:'Ahri'})]});
+  CompFinder.choose(goal,guide('Ahri Morgana').id);
+  assert.deepEqual(new Set(DecisionPlanner.builds(goal,'Ahri').map(b=>b.tier)),new Set(['S','A']));
+  const alternatives=Object.values(DecisionPlanner.carouselTargets(goal).pivots).flat();
+  assert.ok(alternatives.length);
+  assert.ok(alternatives.every(row=>MetaBuilds.isRecommendedTier(row.tier)));
+  for(const [tier,item] of rows.slice(2)){
+    const copy=structuredClone(goal);
+    assert.equal(DecisionPlanner.pivot(copy,'Ahri',item).tier,tier);
+    assert.equal(DecisionPlanner.applyPivot(copy,'Ahri',item),true);
+    assert.ok(copy.queue.some(row=>row.item==='IonicSpark'&&row.champion==='Ahri'&&row.done));
+    assert.ok(copy.queue.some(row=>row.item===item&&row.champion==='Ahri'&&!row.done));
+    assert.deepEqual(DecisionPlanner.commitments(copy,'Ahri'),[item]);
+  }
 });
 
 test('A16: unexpected live Academy format leaves saved data and a notice', async () => {

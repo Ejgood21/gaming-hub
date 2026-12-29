@@ -81,12 +81,14 @@ const DecisionUI = (()=>{
     const plan=CompFinder.goalPlan(state);
     const query=Academy.normalizeName(pivotQuery),rows=[];
     for(const i of DATA.items){if(!Academy.normalizeName(i.name).includes(query))continue;const choice=DecisionPlanner.pivot(plan,pivotChampion,i.id);if(choice)rows.push({item:i,choice,ready:OfflineTracker.canCraft(state.owned,i)});}
-    rows.sort((a,b)=>Number(b.ready)-Number(a.ready)||'SA'.indexOf(a.choice.tier)-'SA'.indexOf(b.choice.tier)||b.choice.score-a.choice.score||a.item.name.localeCompare(b.item.name));
+    const recommended=row=>Number(MetaBuilds.isRecommendedTier(row.choice.tier));
+    rows.sort((a,b)=>recommended(b)-recommended(a)||Number(b.ready)-Number(a.ready)||
+      CompFinder.tierRank(a.choice.tier)-CompFinder.tierRank(b.choice.tier)||b.choice.score-a.choice.score||a.item.name.localeCompare(b.item.name));
     const notice=MetaBuilds.pivotNotice(pivotChampion);
     results.innerHTML=rows.map(({item:i,choice:b,ready})=>{
       const owned=state.queue.some(q=>q.done&&q.item===i.id&&!q.champion);
-      return `<article class="decision-row"><div class="decision-primary">${icon(i.id)}<div><strong>${esc(i.name)}</strong><small>MetaTFT ${b.tier} · ${b.games.toLocaleString()} games</small></div></div><div class="pivot-combination">${b.items.map(id=>`<span class="${DecisionPlanner.equipped(state,pivotChampion).some(x=>Academy.itemMatches(id,x))?'is-equipped':''}">${compactItem(id)}</span>`).join('')}</div><div class="decision-actions"><button data-plan-pivot="${esc(i.id)}">Plan pivot</button>${ready?`<button data-build-pivot="${esc(i.id)}">Build now</button>`:''}${owned?`<button data-owned-pivot="${esc(i.id)}">Use owned</button>`:''}</div></article>`;
-    }).join('')||`<p class="decision-note">${notice||'No supported S/A combination contains that item alongside your completed items. Your current plan stays intact.'}</p>`;
+      return `<article class="decision-row"><div class="decision-primary">${icon(i.id)}<div><strong>${esc(i.name)}</strong><small><span class="pivot-meta-tier">MetaTFT ${IconUI.tierBadge(b.tier)} · ${b.games.toLocaleString()} games</span></small></div></div><div class="pivot-combination">${b.items.map(id=>`<span class="${DecisionPlanner.equipped(state,pivotChampion).some(x=>Academy.itemMatches(id,x))?'is-equipped':''}">${compactItem(id)}</span>`).join('')}</div><div class="decision-actions"><button data-plan-pivot="${esc(i.id)}">Plan pivot</button>${ready?`<button data-build-pivot="${esc(i.id)}">Build now</button>`:''}${owned?`<button data-owned-pivot="${esc(i.id)}">Use owned</button>`:''}</div></article>`;
+    }).join('')||`<p class="decision-note">${notice||'No recorded combination matches this item and your completed items.'}</p>`;
   }
   function openPivot(name){pivotChampion=name;pivotQuery='';document.getElementById('champion-pivot-search').value='';drawPivot();pivot.showModal();MetaBuilds.request(name);document.getElementById('champion-pivot-search').focus();}
   function draw(){

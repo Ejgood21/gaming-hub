@@ -37,19 +37,20 @@
     const {guide,match:{unit,build}}=result,champion=MetaBuilds.champion(unit).name;
     const different=guide.id!==goal?.id;
     const recommended=MetaBuilds.isRecommendedTier(build.tier);
-    const canPivot=emblem&&different&&recommended;
+    const canPivot=emblem&&different;
+    const recommendPivot=canPivot&&recommended&&!result.manualOnly;
     const early=!guide.finalComp.some(u=>u.apiName===unit&&u.items?.length);
-    const verdict=canPivot?`Pivot to ${guide.title} with ${champion}`:
+    const verdict=recommendPivot?`Pivot to ${guide.title} with ${champion}`:
       `${champion} can hold this item ${early?'on the early board for':'in'} ${guide.title}`;
     const reason=emblem
-      ?`No ranked Academy guide uses this emblem.${canPivot&&goal?` This is the best supported pivot from ${goal.title}.`:''}`
+      ?`No ranked Academy guide uses this emblem.${recommendPivot&&goal?` This is the best supported pivot from ${goal.title}.`:''}`
       :'';
     return `<article class="holder-advice-card panel" data-holder-item="${esc(item)}">
-      <div class="holder-advice-title">${itemArt}<h3>${esc(verdict)}</h3></div>
+      <div class="holder-advice-title">${itemArt}<h3>${esc(verdict)}</h3>${canPivot?academyTierBadges(guide):''}</div>
       <div class="holder-advice-build">${build.ids.map(IconUI.itemIcon).join('')}</div>
       <p class="holder-advice-stats">MetaTFT across all comps ${IconUI.tierBadge(build.tier)} <span>${recommended?'Recommended':'Below threshold'} · ${build.avg.toFixed(2)} avg place · ${build.games.toLocaleString()} games</span></p>
       ${reason?`<p class="holder-advice-reason">${esc(reason)}</p>`:''}
-      ${canPivot?`<button type="button" data-choose-comp="${esc(guide.id)}">Switch goal to ${esc(guide.title)}</button>`:''}
+      ${canPivot?`<button type="button" data-choose-comp="${esc(guide.id)}" data-manual-goal>Switch goal to ${esc(guide.title)}</button>`:''}
     </article>`;
   }
   function draw(){

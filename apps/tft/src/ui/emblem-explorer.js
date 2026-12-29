@@ -23,13 +23,14 @@
   function compRow(guide, choices) {
     if (!choices.has(guide.id)) {
       const fit=CompFinder.evaluate(state,guide);
-      choices.set(guide.id,fit.blocked?fit.gateReason:fit.selectable?'':'This guide’s items are not available yet.');
+      choices.set(guide.id,{selectable:fit.selectable,gateReason:fit.gateReason});
     }
-    const unavailable=choices.get(guide.id);
+    const {selectable,gateReason}=choices.get(guide.id);
     return `<div class="emblem-comp"><strong>${IconUI.compLabel(guide)}</strong>
       ${academyTierBadges(guide)}
-      <button type="button" class="quiet" data-choose-comp="${esc(guide.id)}" aria-label="Choose ${esc(guide.title)}"
-        ${unavailable?`disabled title="${esc(unavailable)}"`:''}>Aim here</button></div>`;
+      <button type="button" class="quiet" data-choose-comp="${esc(guide.id)}" data-manual-goal aria-label="Choose ${esc(guide.title)}"
+        ${selectable?'':'disabled title="This guide’s items are not available yet."'}>Aim here</button>
+      ${gateReason?`<small>${esc(gateReason)}</small>`:''}</div>`;
   }
 
   function drawCatalog(focus) {

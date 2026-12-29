@@ -25,7 +25,10 @@
     </div>
   </div>
   <details id="opener-guide" class="finder-method" hidden><summary>${esc(OpenerGuidance.label)}</summary><div></div></details>
-  <p id="finder-tier-notice" class="finder-note"></p><div class="finder-list-heading"><strong></strong></div><div id="comp-suggestions"></div><button id="finder-more" class="quiet"></button>
+  <label class="visuallyhidden" for="finder-goal-search">Search comps or champions</label>
+  <input class="search" id="finder-goal-search" type="search" placeholder="Search comps or champions…" aria-controls="finder-goal-results">
+  <div id="finder-goal-results" hidden></div>
+  <div id="finder-ranked"><p id="finder-tier-notice" class="finder-note"></p><div class="finder-list-heading"><strong></strong></div><div id="comp-suggestions"></div><button id="finder-more" class="quiet"></button></div>
   <details class="finder-method"><summary>How this is ranked</summary><p>Builds are ranked by Academy tier and how well they fit what you have, with Academy builds for your emblems first.</p></details>`;
   document.querySelector('.workspace').prepend(panel);
   const openerGuide=panel.querySelector('#opener-guide');
@@ -67,14 +70,32 @@
     mutate(()=>{state.firstAugment=id;state.chosenAugments||=['','',''];state.chosenAugments[0]=id;},'First augment updated.');
   });
   panel.querySelector('#finder-more').addEventListener('click',()=>{expanded=!expanded;draw();});
+  const goalSearch=panel.querySelector('#finder-goal-search'),goalResults=panel.querySelector('#finder-goal-results');
+  let goalResultsHTML='';
+  function drawGoalSearch(){
+    const query=goalSearch.value.trim();
+    panel.querySelector('#finder-ranked').hidden=!!query;
+    goalResults.hidden=!query;
+    if(!query)return;
+    const rows=CompFinder.searchGoals(state,query);
+    const next=rows.map(({guide,selectable,gateReason})=>
+      `<article class="comp-suggestion"><div class="finder-comp"><div class="finder-titleline">${IconUI.comp(guide)}<h3>${esc(guide.title)}</h3>${academyTierBadges(guide)}</div>
+        ${gateReason?`<p class="finder-note">${esc(gateReason)}</p>`:''}</div>
+        <button data-choose-comp="${esc(guide.id)}" data-manual-goal aria-label="Choose ${esc(guide.title)}"
+          ${selectable?'':'disabled title="This guide’s items are not available yet."'}>Aim here</button></article>`
+    ).join('')||`<p class="finder-note" role="status">${Academy.isCurrent()?'No matching comps.':'Refresh live data to search current comps.'}</p>`;
+    if(next!==goalResultsHTML){goalResultsHTML=next;goalResults.innerHTML=next;}
+  }
+  goalSearch.addEventListener('input',drawGoalSearch);
   document.addEventListener('click',e=>{
     const b=e.target.closest('[data-choose-comp]');if(!b||b.disabled)return;
     const dialog=b.closest('dialog');
     const scrollToPlan=panel.contains(b)||dialog||b.closest('#holder-advice');
     try{
       mutate(()=>{
-        CompFinder.choose(state,b.dataset.chooseComp);
+        CompFinder.choose(state,b.dataset.chooseComp,{allowUnmetRequirements:b.hasAttribute('data-manual-goal')});
         exploring=false;
+        goalSearch.value='';
       },'Academy plan loaded. Board and inventory kept.');
       dialog?.close();
       if(scrollToPlan)window.scrollTo(0,0);
@@ -204,6 +225,7 @@
       if(selected&&!catalog.some(a=>a.value===selected))select.insertAdjacentHTML('beforeend',`<option value="${esc(selected)}">Saved augment (unavailable)</option>`);
       select.value=selected;picker.refresh();
     }
+    drawGoalSearch();
     const {rows,tierNotice,notice,guidance}=CompFinder.recommendations(state);
     panel.querySelector('#finder-tier-notice').textContent=tierNotice;
     const listHeading=panel.querySelector('.finder-list-heading');
@@ -232,8 +254,8 @@
     const more=panel.querySelector('#finder-more');more.hidden=rows.length<=5;more.textContent=expanded?'Show fewer':`All ${rows.length} comps`;
     const empty=document.querySelector('#queue .empty');if(empty)empty.hidden=true;
   }
-  document.addEventListener('carousel-new-game',()=>{expanded=false;exploring=false;planEditor.open=false;search.value='';ownedSearch.value='';drawOwnedSearch();picker.close();unitsDialog.close();itemsDialog.close();draw();});
-  document.addEventListener('carousel-comp-imported',()=>{exploring=false;draw();window.scrollTo(0,0);});
+  document.addEventListener('carousel-new-game',()=>{expanded=false;exploring=false;planEditor.open=false;search.value='';goalSearch.value='';ownedSearch.value='';drawOwnedSearch();picker.close();unitsDialog.close();itemsDialog.close();draw();});
+  document.addEventListener('carousel-comp-imported',()=>{exploring=false;goalSearch.value='';draw();window.scrollTo(0,0);});
   document.addEventListener('carousel-meta-updated',()=>draw(true));
   document.addEventListener('click',e=>{const b=e.target.closest('[data-pivot-item]:not([data-pivot-kind])');if(b)PivotDialog.open(b.dataset.pivotItem);});
   const previous=render;render=function(){const focus=document.activeElement?.dataset.focus;previous();draw();if(focus?.startsWith('unit-'))document.querySelector('[data-focus="'+CSS.escape(focus)+'"]')?.focus();for(const card of document.querySelectorAll('#queue .qcard')){const uid=card.querySelector('[data-action="remove"]')?.dataset.id,img=card.querySelector('.qtop > .icon');if(!uid||!img)continue;const b=document.createElement('button');b.className='queue-item-pivot';b.dataset.pivotItem=uid;b.setAttribute('aria-label','Pivot '+byId[state.queue.find(q=>q.uid===uid).item].name);b.setAttribute('aria-haspopup','dialog');img.before(b);b.append(img);}};
