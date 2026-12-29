@@ -40,9 +40,10 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
       return this.builds(plan,name,{item:id,allowSpecial:true,keepIntents:false,recommendedOnly})[0]||null;
     },
     applyBuild(plan,choice){
+      const planSource=choice.source==='manual'?'manual':choice.source==='academy'?'academy':'meta';
       const pending=this.pending(plan,choice.champion),pool=[...pending],replacements=choice.remaining.map(id=>{
         const at=pool.findIndex(q=>q.item===id),old=at>=0?pool.splice(at,1)[0]:null;
-        return old?{...old,planSource:choice.source==='academy'?'academy':'meta'}:{uid:crypto.randomUUID(),item:id,champion:choice.champion,done:false,used:{},usedSources:{},planSource:choice.source==='academy'?'academy':'meta',sourceComp:plan.activeComp?.title||''};
+        return old?{...old,planSource}:{uid:crypto.randomUUID(),item:id,champion:choice.champion,done:false,used:{},usedSources:{},planSource,sourceComp:plan.activeComp?.title||''};
       });
       QueueOrder.inherit(plan,pending,replacements);
       const oldIds=new Set(pending.map(q=>q.uid)),at=plan.queue.findIndex(q=>oldIds.has(q.uid));

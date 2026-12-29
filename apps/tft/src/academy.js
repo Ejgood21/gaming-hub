@@ -299,18 +299,19 @@ module.exports = function createAcademy({DATA, ACADEMY_BUNDLED, byId, PivotPlann
       const guide=this.currentGuide(plan);
       if(!guide)return holders;
       const names=new Set(guide.finalComp.map(c=>this.snapshot.champions.find(x=>x.apiName===c.apiName)?.name));
+      const explicit=new Set(done.filter(q=>q.manualHolder&&q.champion).map(q=>q.champion));
       const entries=[...this.build(guide).entries],pool=[],slots=new Map();
       const reserve=(name,id)=>slots.set(name,(slots.get(name)||0)+this.slotCost(id));
       for(const q of done){
-        if(q.champion&&names.has(q.champion)){
-          reserve(q.champion,q.item);
+        if(q.manualHolder||q.champion&&names.has(q.champion)){
+          if(q.champion)reserve(q.champion,q.item);
           // Keep the actual holder, even when this item was an off-guide pivot.
           const at=entries.findIndex(e=>this.itemMatches(e.item,q.item)&&e.champion===q.champion);
           if(at>=0)entries.splice(at,1);
         }else pool.push(q);
       }
       for(const q of pool){
-        const at=entries.findIndex(e=>this.itemMatches(e.item,q.item)&&(slots.get(e.champion)||0)+this.slotCost(q.item)<=3);
+        const at=entries.findIndex(e=>!explicit.has(e.champion)&&this.itemMatches(e.item,q.item)&&(slots.get(e.champion)||0)+this.slotCost(q.item)<=3);
         if(at<0)continue;
         const [{champion}]=entries.splice(at,1);
         holders.set(q.uid,champion);reserve(champion,q.item);

@@ -1,10 +1,11 @@
-(() => {
+const HolderAdviceUI = (() => {
   const section=document.createElement('section');
   section.id='holder-advice';
   section.setAttribute('aria-label','Owned item advice');
   section.setAttribute('aria-live','polite');
   document.getElementById('goal-title').after(section);
   let html='',scheduled=false,ranked=[];
+  const results=new Map();
 
   function request(units){
     for(const unit of units)MetaBuilds.request(unit);
@@ -56,10 +57,15 @@
   function draw(){
     const goal=CompFinder.goalGuide(state);
     const items=HolderAdvisor.items(state,goal,ranked);
-    const next=Academy.live?[...items].map(([item,emblem])=>
-      card(item,emblem,goal,HolderAdvisor.find(item,emblem,goal,ranked,request))).join(''):'';
+    results.clear();
+    const next=Academy.live?[...items].map(([item,emblem])=>{
+      const advice=HolderAdvisor.find(item,emblem,goal,ranked,request);
+      results.set(item,advice);
+      return card(item,emblem,goal,advice);
+    }).join(''):'';
     if(next!==html){html=next;section.innerHTML=next;}
     section.hidden=!next;
+    document.dispatchEvent(new Event('carousel-holder-advice-updated'));
   }
   const previous=render;
   render=function(){
@@ -76,4 +82,5 @@
   window.addEventListener('focus',draw);
   setInterval(()=>{if(!document.hidden)draw();},60000);
   render();
+  return {advice:item=>results.get(item)};
 })();

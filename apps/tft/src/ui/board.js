@@ -16,14 +16,91 @@
   document.getElementById('restore-academy').addEventListener('click',()=>mutate(()=>PlanAdvisor.restoreAcademy(state),'Academy targets restored. Inventory kept.'));
   if(state.activeComp&&!state.activeComp.guide){const g=Academy.guide(state);if(g){state.activeComp.guide=Academy.cleanGuide(g);save();}}
   let assignmentUid='';
-  const assign=document.createElement('dialog');assign.id='assign-holder';assign.innerHTML='<div class="modal-heading"><h2 id="holder-title">Item holder</h2><button data-close="assign-holder" aria-label="Close holder chooser">×</button></div><p>Assign this completed item so the board and suggestions use it.</p><label>Champion <select id="holder-select"></select></label><button id="holder-save">Assign item</button>';document.body.append(assign);
+  const assign=document.createElement('dialog');assign.id='assign-holder';assign.innerHTML='<div class="modal-heading"><h2 id="holder-title">Item holder</h2><button data-close="assign-holder" aria-label="Close holder chooser">×</button></div><p>Choose who will hold this completed item.</p><label>Champion <select id="holder-select"></select></label><p id="holder-preview" role="status" hidden></p><button id="holder-save">Assign item</button>';document.body.append(assign);
   assign.setAttribute('aria-labelledby','holder-title');
-  const holderPicker=IconUI.picker(document.getElementById('holder-select'),'champion','Item holder');
-  function champNames(){return [...new Set([...(Academy.guide(state)?.finalComp||[]).map(c=>Academy.snapshot.champions.find(u=>u.apiName===c.apiName)?.name),...state.queue.map(q=>q.champion)].filter(Boolean))];}
-  function openHolder(uid){const q=state.queue.find(q=>q.uid===uid&&q.done);if(!q)return;assignmentUid=uid;document.getElementById('holder-title').innerHTML=IconUI.itemIcon(q.item)+'<span>Item holder</span>';const s=document.getElementById('holder-select');s.innerHTML='<option value="">Unassigned</option>'+champNames().map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');s.value=Academy.equipment(state).get(uid)||'';holderPicker.refresh();holderPicker.close();assign.showModal();}
-  document.getElementById('holder-save').addEventListener('click',()=>{const q=state.queue.find(q=>q.uid===assignmentUid&&q.done);const name=document.getElementById('holder-select').value;
-    if(q&&!Academy.canEquip(state,name,q.item,q.uid)){toast(name+' has no room for this item.');return;}
-    if(q)mutate(()=>{q.champion=name;},'Item holder updated.');assign.close();});
+  const holderSelect=assign.querySelector('#holder-select');
+  const holderSave=assign.querySelector('#holder-save');
+  const preview=assign.querySelector('#holder-preview');
+  const holderPicker=IconUI.picker(holderSelect,'champion','Item holder');
+  const assignmentItem=()=>state.queue.find(row=>row.uid===assignmentUid&&row.done);
+  const checking=name=>{
+    const {revision,phase}=MetaBuilds.connection(name);
+    return revision===Academy.revision&&(phase==='queued'||phase==='checking');
+  };
+  const itemNames=items=>items.map(id=>byId[id].name).join(', ');
+  function details(choice,applied=false){
+    const lines=[];
+    const verb=applied?'Switched':'Switch';
+    if(choice.source==='academy')lines.push(`${verb} to an Academy build.`);
+    if(choice.source==='meta')lines.push(`${verb} to a MetaTFT ${choice.tier}-tier build.`);
+    if(choice.queueChanged){
+      lines.push(choice.remaining.length?`Remaining targets are ${itemNames(choice.remaining)}.`:'No remaining targets for this champion.');
+    }
+    if(choice.adopted.length)lines.push(`${applied?'Equipped':'Equip'} owned ${itemNames(choice.adopted.map(row=>row.item))}.`);
+    if(choice.displaced.length){
+      const items=itemNames(choice.displaced.map(row=>row.item));
+      const verb=applied?'moved':choice.displaced.length===1?'moves':'move';
+      lines.push(`${items} ${verb} to unassigned items.`);
+    }
+    return lines.join(' ');
+  }
+  function drawPreview(){
+    const row=assignmentItem(),name=holderSelect.value;
+    const fit=row&&PlanAdvisor.assignment(state,row,name);
+    const waiting=name&&checking(name);
+    const text=waiting?'Checking current MetaTFT builds…':fit?details(fit):'This item cannot be equipped by this champion.';
+    preview.hidden=!text;
+    if(preview.textContent!==text)preview.textContent=text;
+    holderSave.disabled=!!waiting||!fit;
+  }
+  let lastHolderOptions='';
+  function drawHolderOptions(selected=holderSelect.value){
+    const row=assignmentItem();
+    if(!row){assign.close();return;}
+    const options=HolderAdvisor.assignments(state,row,HolderAdviceUI.advice(row.item));
+    const html=options.map(({champion,suggested,fit,inComp})=>{
+      const cue=fit===null?'Cannot equip':suggested?'Suggested holder':fit?.source==='academy'?'Academy build':
+        fit?.source==='meta'?`MetaTFT ${fit.tier}`:fit?.source==='current'?'Current build':inComp?'In comp':'';
+      return `<option value="${esc(champion)}" data-cue="${esc(cue)}">${esc(champion)}</option>`;
+    }).join('')+'<option value="">Unassigned</option>';
+    const changed=html!==lastHolderOptions;
+    const value=options.some(row=>row.champion===selected)?selected:'';
+    if(changed){
+      holderSelect.innerHTML=html;
+      lastHolderOptions=html;
+    }
+    if(changed||value!==holderSelect.value){
+      holderSelect.value=value;
+      holderPicker.refresh();
+    }
+    drawPreview();
+  }
+  function openHolder(uid){
+    assignmentUid=uid;
+    const row=assignmentItem();
+    if(!row)return;
+    document.getElementById('holder-title').innerHTML=IconUI.itemIcon(row.item)+'<span>Item holder</span>';
+    const selected=Academy.equipment(state).get(uid)||'';
+    holderPicker.close();
+    if(selected)MetaBuilds.request(selected);
+    drawHolderOptions(selected);
+    assign.showModal();
+  }
+  holderSelect.addEventListener('change',()=>{
+    if(holderSelect.value)MetaBuilds.request(holderSelect.value);
+    drawPreview();
+  });
+  holderSave.addEventListener('click',()=>{
+    const row=assignmentItem(),name=holderSelect.value;
+    const choice=row&&PlanAdvisor.assignment(state,row,name);
+    if(!choice||name&&checking(name)){drawPreview();return;}
+    const item=byId[row.item].name;
+    const action=name?`Assigned ${item} to ${name}.`:`Unassigned ${item}.`;
+    const changes=details(choice,true);
+    assign.close();
+    mutate(()=>PlanAdvisor.applyAssignment(state,choice),[action,changes].filter(Boolean).join(' '));
+  });
+  document.addEventListener('carousel-holder-advice-updated',()=>{if(assign.open)drawHolderOptions();});
   document.addEventListener('click',e=>{const b=e.target.closest('[data-assign-holder]');if(b)openHolder(b.dataset.assignHolder);});
   const champion=(unit)=>Academy.snapshot.champions.find(c=>c.apiName===unit.apiName)||{cost:1,name:unit.apiName.replace(/^DA_/,'')};
   const flexLevel=apiName=>/^TFT_Flex_Lv(\d+)$/.exec(apiName)?.[1];
@@ -133,10 +210,20 @@
     source.setAttribute('aria-label','View original '+guide.title+' guide on TFT Academy (opens in a new tab)');
     const holders=Academy.equipment(state),allocated=Tracker.allocate(state,DATA.items),rows=new Map(allocated.rows.map(q=>[q.uid,q]));
     const names=new Set(guide.finalComp.map(c=>champion(c).name));
-    const plan=state.queue.filter(q=>names.has(q.done?holders.get(q.uid):q.champion));
+    const plan=state.queue.filter(q=>q.done?names.has(holders.get(q.uid)):!q.unlinked&&names.has(q.champion));
     const cell=(u)=>{
       if(!u)return '<div class="board-cell empty-cell" aria-hidden="true"><span></span></div>';
-      const c=champion(u),items=plan.filter(q=>(q.done?holders.get(q.uid):q.champion)===c.name);
+      const c=champion(u),targets=plan.filter(q=>(q.done?holders.get(q.uid):q.champion)===c.name);
+      // A restored or manually edited queue can contain more than the board can equip.
+      // Show completed items first and leave extra rows accessible in the queue and inventory.
+      let slots=0;
+      const visible=new Set([...targets].sort((a,b)=>Number(b.done)-Number(a.done)).filter(q=>{
+        const cost=Academy.slotCost(q.item);
+        if(slots+cost>3)return false;
+        slots+=cost;
+        return true;
+      }));
+      const items=targets.filter(q=>visible.has(q));
       const baseline=u.items.map(id=>Academy.itemMap.get(id));const actual=items.map(q=>q.item);
       const adjusted=baseline.length!==actual.length||!MetaBuilds.fits(baseline,actual);
       const color=['','#a5a5a5','#19bc69','#158ee8','#a046d0','#eacb4e'][Math.min(5,c.cost)]||'#a5a5a5';

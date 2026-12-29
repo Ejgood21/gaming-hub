@@ -1,6 +1,6 @@
 'use strict';
 
-module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds}) {
+module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds, PlanAdvisor}) {
   const playable=new Set();
   let snapshot;
   function playableUnits(){
@@ -27,6 +27,23 @@ module.exports = function createHolderAdvisor({Academy, CompFinder, MetaBuilds})
   }
   const unitsIn=rows=>[...new Set(rows.flatMap(row=>itemedRoster(row.guide)))];
   return {
+    assignments(plan,received,advice){
+      const goal=CompFinder.goalGuide(plan)||Academy.guide(plan);
+      const name=unit=>MetaBuilds.champion(unit.apiName)?.name;
+      const roster=new Set([...(goal?.finalComp||[]),...(goal?.earlyComp||[]),
+        ...(goal?.altBuilds||[]),...(goal?.levelUpUnits||[]),...(goal?.maxCap||[])].map(name).filter(Boolean));
+      const suggested=MetaBuilds.champion(advice?.match?.unit||advice?.unit)?.name;
+      const names=new Set([...roster,...CompFinder.units(plan).map(name),
+        ...plan.queue.map(row=>row.champion),suggested,...CompFinder.champions().map(unit=>unit.name)].filter(Boolean));
+      return [...names].map(champion=>{
+        const inComp=roster.has(champion),preferred=champion===suggested;
+        const fit=inComp||preferred?PlanAdvisor.assignment(plan,received,champion):undefined;
+        const recommended=fit?.source==='meta'&&MetaBuilds.isRecommendedTier(fit.tier);
+        return {champion,inComp,suggested:preferred,fit,recommended};
+      }).sort((a,b)=>Number(b.suggested)-Number(a.suggested)||Number(b.recommended)-Number(a.recommended)||
+        Number(b.inComp)-Number(a.inComp)||(a.fit?.displaced.length??Infinity)-(b.fit?.displaced.length??Infinity)||
+        (a.fit?.priority??Infinity)-(b.fit?.priority??Infinity)||a.champion.localeCompare(b.champion));
+    },
     items(plan,goal,ranked){
       const emblems=new Set(Academy.snapshot.items.filter(i=>i.type==='emblems').map(i=>i.apiName));
       const planned=goal?Academy.build(goal).entries:[];
