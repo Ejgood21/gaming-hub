@@ -9,7 +9,7 @@ import {checkCompactEntries} from './test-support/p119-browser.mjs';
 import {checkAugmentReasonsAndAnvils} from './test-support/p120-browser.mjs';
 import {checkMenuCleanup, checkNewGame, pasteTeamCode} from './test-support/p126-browser.mjs';
 import {checkListedCompIcons, checkSelectedCompIcon, checkPivotCompIcon} from './test-support/p127-browser.mjs';
-import {checkLiveHolderAdvice} from './test-support/p129-browser.mjs';
+import {checkLiveHolderAdvice,receiveItem} from './test-support/p129-browser.mjs';
 import {checkBoardTransformVeto} from './test-support/p130-browser.mjs';
 import {checkAnchorLockAndInventory, anchorInventoryState} from './test-support/p131-browser.mjs';
 import {checkItemIcons,checkOwnedItemsBoard,checkTierGroups} from './test-support/p132-browser.mjs';
@@ -1137,6 +1137,76 @@ async function replayNoItemHolder() {
   }
 }
 
+async function replayHolderAssignment() {
+  const original=academy.guides.find(guide=>guide.title==='Ahri Morgana');
+  const guide={...original,altBuilds:[],earlyComp:[],finalComp:original.finalComp.map(unit=>unit.apiName==='DA_18_Ahri'
+    ?{...unit,items:['DA_BlueBuff','DA_Deathblade','DA_IonicSpark']}:unit)};
+  const fixture=liveFixture({guides:[guide],allowOtherUnits:true});
+  const lich='Academy_DA_Artifact_LichBane';
+  for(const width of [390,1440]){
+    const page=await newPage(width);
+    await routeFixture(page,async url=>{
+      const response=await fixture(url);
+      if(!url.pathname.endsWith('/unit_detail_items')||url.searchParams.get('unit')!=='DA_18_Ahri')return response;
+      const data=await response.json();
+      data.builds[0].buildNames='DA_Artifact_LichBane|DA_BlueBuff|DA_JeweledGauntlet';
+      return {...response,json:async()=>data};
+    });
+    await page.addInitScript(({guide,origin})=>{
+      if(location.origin!==origin)return;
+      localStorage.setItem('carousel-tracker-v1',JSON.stringify({
+        activeComp:{id:guide.id,title:guide.title,guide,patch:'18.3b'},
+        queue:[{item:'BlueBuff',champion:'Ahri',done:true},{item:'Deathblade',champion:'Ahri'},
+          {item:'IonicSpark',champion:'Ahri'}],owned:{ChainVest:1},pins:[]
+      }));
+    },{guide,origin});
+    await page.goto(origin);
+    await page.locator('#academy-status').getByText(/^Live · Patch /).waitFor();
+    const getQueue=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('carousel-tracker-v1')).queue);
+    const board=page.locator('#position-board .unit-cell').filter({has:page.getByRole('button',{name:'Open Ahri item builds',exact:true})});
+    const chooseAhri=async item=>{
+      await page.locator(`#board-extras [title="Assign ${item} to a champion"]`).click();
+      const dialog=page.locator('#assign-holder[open]');
+      await dialog.getByRole('button',{name:'Item holder',exact:true}).click();
+      const options=dialog.locator('.icon-select-option');
+      assert.equal(await options.first().getAttribute('data-option-value'),'Ahri');
+      await options.first().click();
+      return dialog;
+    };
+    await receiveItem(page,'Lich Bane',lich);
+    await page.locator(`[data-holder-item="${lich}"]`).getByRole('heading',{name:/^Ahri can hold/}).waitFor();
+    const assignment=await chooseAhri('Lich Bane');
+    await assignment.getByText(/Switch to a MetaTFT .* build/).waitFor();
+    await assignment.getByRole('button',{name:'Assign item',exact:true}).click();
+    const equipped=items=>items.filter(row=>row.done&&row.champion==='Ahri').map(row=>row.item);
+    const pending=items=>items.filter(row=>!row.done&&row.champion==='Ahri').map(row=>row.item);
+    let queue=await getQueue();
+    assert.deepEqual(new Set(equipped(queue)),new Set(['BlueBuff',lich]));
+    assert.deepEqual(pending(queue),['JeweledGauntlet']);
+    assert.equal(await board.locator('.board-item').count(),3);
+    assert.match(await page.locator('#toast').innerText(),/Switched to a MetaTFT/);
+
+    await page.getByRole('button',{name:'Mark as built: Jeweled Gauntlet',exact:true}).click();
+    await receiveItem(page,'Quicksilver','Quicksilver');
+    await page.locator('[data-holder-item="Quicksilver"]').getByRole('heading',{name:/^Try Ahri/}).waitFor();
+    const full=await chooseAhri('Quicksilver');
+    await full.getByText(/Lich Bane moves to unassigned items/).waitFor();
+    await full.getByRole('button',{name:'Assign item',exact:true}).click();
+    queue=await getQueue();
+    assert.deepEqual(new Set(equipped(queue)),new Set(['BlueBuff','JeweledGauntlet','Quicksilver']));
+    assert.equal(pending(queue).length,0);
+    assert.equal(await board.locator('.board-item').count(),3);
+    assert.equal(queue.find(row=>row.item===lich).done,true);
+    assert.equal(queue.find(row=>row.item===lich).champion,'');
+    assert.match(await page.locator('#toast').innerText(),/Lich Bane moved to unassigned items/);
+    await page.locator('#undo').click();
+    assert.deepEqual(new Set(equipped(await getQueue())),new Set(['BlueBuff','JeweledGauntlet',lich]));
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log(`${width} × 844 · suggested holder first, best-fit queue switch, three slots, displacement, and Undo passed`);
+  }
+}
+
 async function replayLiveCache() {
   const page = await newPage(390);
   const options = {academySet:19,academyPatch:'19.1c',metaPatch:'19.2',omitAcademyPatch:true,
@@ -1358,6 +1428,7 @@ try {
   await replayBestHolder();
   await replayManualGoals();
   await replayNoItemHolder();
+  await replayHolderAssignment();
   if (process.argv.includes('--live')) await replayLive();
   else {
     await replayInlinePivotLink();

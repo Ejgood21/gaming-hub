@@ -604,6 +604,8 @@ dialog .icon-select-options{max-height:min(235px,30dvh)}
 #assign-holder .icon-select,#assign-holder .icon-select-popup:not([hidden]){display:flex;flex-direction:column}
 #assign-holder .icon-select{align-self:stretch}
 #assign-holder .icon-select-trigger,#assign-holder .icon-select-search{flex-shrink:0}
+#holder-select-choices .icon-select-option small{margin-inline-start:auto;color:var(--muted)}
+#assign-holder #holder-preview{margin-block:0 12px;color:#c4dacd}
 #holder-advice:not([hidden]){display:grid;gap:8px;margin-bottom:10px}
 .holder-advice-card{padding:12px;display:grid;gap:8px;min-width:0}
 .holder-advice-title{display:flex;align-items:center;gap:9px}
