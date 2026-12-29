@@ -1,6 +1,10 @@
 'use strict';
 
 module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdvisor, CompFinder, OfflineTracker, Tracker, QueueOrder, LootTracker, DATA, byId, componentOrder}) {
+  // TFT Academy's global item tiers rank the specific item, including its
+  // Radiant version. The spread resolves close fits without displacing an
+  // exact target in favor of an item with no supported holder.
+  const itemStrength={S:21,A:18,B:8,C:0,D:-10};
   /* Bounded whole-bench search. Scores are local fit utilities, never win odds.
      Recommendations use Academy and compatible Meta S/A alternatives.
      An explicitly chosen item may use any compatible recorded Meta build. */
@@ -190,30 +194,44 @@ module.exports = function createDecisionPlanner({Academy, MetaBuilds, PlanAdviso
       });
       return OfflineTracker.rankComponents(plan,rows);
     },
-    anvil(plan,type='ornns'){
+    anvil(plan,type='ornns',itemTiers=new Map()){
       if(type==='components')return this.carousel(plan).filter(r=>componentOrder.slice(0,8).includes(r.id)).map(r=>({...r,item:byId[r.id],component:true,champion:'',reason:r.count?'×'+r.count+' needed':r.pivot?'For another build':'Not needed'}));
       const guide=CompFinder.goalGuide(plan);
-      const guides=guide?[guide]:[],names=[...new Set(guides.flatMap(g=>g.finalComp.map(u=>Academy.snapshot.champions.find(c=>c.apiName===u.apiName)?.name)).filter(Boolean))];
-      const bases=new Map(guides.map(g=>[g.id,Academy.build(g).entries]));
+      const order=guide?Academy.itemizationOrder(guide).flat():[];
+      const targets=guide?Academy.build(guide).entries:[];
+      const roster=(guide?.finalComp||[]).flatMap(unit=>{
+        const champion=MetaBuilds.champion(unit.apiName);
+        if(!champion)return [];
+        const main=unit.apiName===guide.mainChampion?.apiName;
+        const priority=order.indexOf(champion.name);
+        const role=champion.role||'';
+        const carry=unit.items.length>=2&&/assassin|caster|fighter|marksman/i.test(role);
+        const holderScore=(main?8:carry?7:/tank/i.test(role)?2:0)+
+          (priority<0?0:Math.max(0,3-priority))+(main?3:0);
+        return [{
+          unit,champion,holderScore,equipped:this.equipped(plan,champion.name),
+          targets:targets.filter(entry=>this.same(entry.champion,champion.name))
+        }];
+      });
       return CompFinder.ownedCatalog().filter(i=>i.type===type).map(item=>{
-        let best={score:0,champion:'',reason:'No supported match',guide:null};
-        for(const g of guides){
-          for(const u of g.finalComp){
-            const name=Academy.snapshot.champions.find(c=>c.apiName===u.apiName)?.name;if(!name)continue;
-            const eq=guide?this.equipped(plan,name):[];
-            if(eq.reduce((n,id)=>n+CompFinder.slotCost(id),0)+CompFinder.slotCost(item.id)>3||item.unique&&eq.includes(item.id)||item.type==='emblems'&&item.trait&&(MetaBuilds.champion(name)?.traitKeys||[]).includes(item.trait))continue;
-            const targets=bases.get(g.id).filter(e=>this.same(e.champion,name));
-            const exact=targets.some(e=>Academy.itemMatches(e.item,item.id));
-            const alt=(g.altBuilds||[]).some(a=>a.apiName===u.apiName&&a.items.some(api=>Academy.itemMatches(Academy.itemMap.get(api),item.id)));
-            const endorsed=item.recommendedChampions?.includes(u.apiName);
-            let score=exact?55:alt?47:endorsed?32:0,reason=exact?'Academy target':alt?'Academy alternate':endorsed?'Academy item guide':'No supported match';
-            if(!score)continue;
-            if(u.apiName===g.mainChampion?.apiName)score+=3;
-            if(score>best.score)best={score,champion:name,reason,guide:g};
-          }
+        let best={score:0,fitScore:0,champion:'',reason:'No supported match',guide:null};
+        for(const {unit,champion,holderScore,equipped,targets} of roster){
+          if(equipped.reduce((n,id)=>n+CompFinder.slotCost(id),0)+CompFinder.slotCost(item.id)>3||
+            item.unique&&equipped.includes(item.id)||item.type==='emblems'&&item.trait&&champion.traitKeys?.includes(item.trait))continue;
+          const exact=targets.some(entry=>Academy.itemMatches(entry.item,item.id));
+          const alt=(guide.altBuilds||[]).some(a=>a.apiName===unit.apiName&&a.items.some(api=>Academy.itemMatches(Academy.itemMap.get(api),item.id)));
+          const endorsed=item.recommendedChampions?.includes(unit.apiName);
+          const academyFit=exact?55:alt?47:endorsed?32:0;
+          const build=this.pivot(plan,champion.name,item.id,{recommendedOnly:true});
+          const metaFit=build?(build.tier==='S'?62:53)+Math.min(3,build.score)+build.retained:0;
+          const fitScore=Math.max(academyFit,metaFit);
+          if(!fitScore||fitScore+holderScore<=best.score)continue;
+          const useMeta=metaFit>academyFit;
+          const reason=useMeta?'MetaTFT '+build.tier+' combination':exact?'Academy target':alt?'Academy alternate':'Academy item guide';
+          best={score:fitScore+holderScore,fitScore,champion:champion.name,reason,guide,...(useMeta?{build}:{})};
         }
-        if(guide)for(const name of names){const b=this.pivot(plan,name,item.id,{recommendedOnly:true});if(b){const score=(b.tier==='S'?62:53)+Math.min(3,b.score)+b.retained; if(score>best.score)best={score,champion:name,reason:'MetaTFT '+b.tier+' combination',guide,build:b};}}
-        return {item,...best};
+        const tier=itemTiers.get(item.apiName);
+        return {item,...best,tier,score:best.score+(itemStrength[tier]??0)};
       }).sort((a,b)=>b.score-a.score||a.item.name.localeCompare(b.item.name));
     },
     academyAnvilBuilds(row){

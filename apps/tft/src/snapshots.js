@@ -210,6 +210,37 @@ async function fetchMetaEmblem(emblem, patch, {fetchJSON, signal = AbortSignal.t
   return {patch, fetchedAt: Date.now(), rows: result.data};
 }
 
+async function fetchAcademyItemTiers(academy, {fetchJSON, signal = AbortSignal.timeout(liveTimeout)}) {
+  const {set,patch,academyPatch}=academy.snapshot;
+  const expected=patchId(academyPatch||patch);
+  if(!expected)throw Error('Academy item tiers need a verified patch');
+  // The public API returns historical lists with dates and sets. The item
+  // tier-list page publishes the patch and the last update of its current lists.
+  const [response,page]=await Promise.all([
+    getJSON(fetchJSON,academyHost+'/api/tierlist/items',signal),
+    getJSON(fetchJSON,academyHost+'/tierlist/items/__data.json',signal)
+  ]);
+  const nodes=academy.unpack(page);
+  const published=patchId(nodes.find(node=>node?.patch)?.patch);
+  if(!published||published!==expected&&published!==numericPatch(expected))throw Error('Academy item tiers have a different patch');
+  if(!Array.isArray(response?.items_tierlists))throw Error('Academy item tiers unavailable');
+  const latest=new Map();
+  const timestamp=value=>Date.parse(String(value||'').replace(' ','T'));
+  for(const list of response.items_tierlists){
+    if(Number(list?.set)!==set||!['radiants','ornns','craftables','emblems'].includes(list.type))continue;
+    const updated=timestamp(list.updated);
+    if(Number.isFinite(updated)&&updated>(latest.get(list.type)?.updated??-Infinity))latest.set(list.type,{tier:list.tier,updated});
+  }
+  const lastUpdated=timestamp(nodes.find(node=>node?.lastUpdated)?.lastUpdated);
+  if(!Number.isFinite(lastUpdated)||Math.max(...[...latest.values()].map(list=>list.updated))!==lastUpdated){
+    throw Error('Academy item lists do not match the published update');
+  }
+  return new Map([...latest].map(([type,{tier}])=>[type,new Map(
+    Object.entries(tier||{}).flatMap(([grade,items])=>
+      /^[SABCD]$/.test(grade)&&Array.isArray(items)?items.filter(id=>typeof id==='string').map(id=>[id,grade]):[])
+  )]));
+}
+
 // Academy's current guide API omits the patch ID. Require an Academy update
 // inside a full day of MetaTFT's current numeric patch window in that case.
 function guideUpdateWithinDays(updated, overall, days) {
@@ -339,4 +370,4 @@ async function refreshLiveData(model, {storage, ...options}) {
 }
 
 module.exports = {LIVE_CACHE_KEY, files, academySource, validAcademy, validMetaEntry, restoreLiveCache, snapshotPatchLabel,
-  decodeMetaSnapshot, loadSnapshots, refreshLiveData, fetchMetaTFT, fetchMetaEmblem};
+  decodeMetaSnapshot, loadSnapshots, refreshLiveData, fetchMetaTFT, fetchMetaEmblem, fetchAcademyItemTiers};
