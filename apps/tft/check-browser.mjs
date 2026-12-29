@@ -22,6 +22,7 @@ const {LIVE_CACHE_KEY} = require('./src/snapshots');
 const academy = require('./data/academy-18.3b.json');
 const core = require('./data/core-items.json');
 const set19Openers = require('./test-support/p141-openers');
+const anvilStrength = require('./test-support/p147-anvils');
 const emblems = require('./test-support/p111-live-emblems.json');
 const rankReplay = require('./test-support/p113-live-rank.json');
 const {apFast9, mamawood, covenElise, solarEclipse, currentUnits, darkRitual} = require('./test-support/p16-comps');
@@ -1207,6 +1208,49 @@ async function replayHolderAssignment() {
   }
 }
 
+async function replayAnvilStrength() {
+  const page=await newPage(390);
+  const {assets,guide,patch,tiers,metadata}=anvilStrength;
+  const fixture=liveFixture({academySet:19,academyPatch:patch,metaPatch:patch,
+    assets,guides:[guide],guideApiReportsPatch:true,allowOtherUnits:true});
+  let publishTiers;
+  const pending=new Promise(resolve=>{publishTiers=resolve;});
+  await routeFixture(page,async url=>{
+    if(url.pathname==='/api/tierlist/items'){
+      await pending;
+      return {json:async()=>tiers};
+    }
+    if(url.pathname==='/tierlist/items/__data.json')return {json:async()=>metadata};
+    return fixture(url);
+  });
+  await page.goto(origin);
+  await page.locator('#academy-status').getByText(/^Live · Patch 19\.2b/).waitFor();
+  await page.getByRole('button',{name:'Choose Renegade Reroll',exact:true}).click();
+  await page.getByRole('button',{name:'Anvil choices',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Anvil choices',exact:true});
+  await dialog.getByRole('button',{name:'Radiant',exact:true}).click();
+  await dialog.getByText('Checking TFT Academy item tiers…',{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'My offers',exact:true}).click();
+  const search=dialog.getByRole('searchbox',{name:'Find an offered item',exact:true});
+  for(const name of ['Radiant Gargoyle Stoneplate','Radiant Jeweled Gauntlet']){
+    await search.fill(name);
+    await search.press('Enter');
+  }
+  assert.equal(await dialog.locator('.recommended-offer').count(),0);
+  publishTiers();
+  const recommended=dialog.locator('.recommended-offer');
+  await recommended.getByRole('button',{name:'Recommended: take Radiant Jeweled Gauntlet from anvil',exact:true}).waitFor();
+  await recommended.getByText('TFT Academy · S tier',{exact:true}).waitFor();
+  await recommended.getByText('Evelynn',{exact:true}).waitFor();
+  const rows=dialog.locator('.anvil-row');
+  assert.equal(await rows.count(),2);
+  await rows.nth(1).getByText('TFT Academy · B tier',{exact:true}).waitFor();
+  await rows.nth(1).getByText('Gragas',{exact:true}).waitFor();
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log('Radiant offers reranked after the live Academy tiers arrived, with Evelynn’s Jeweled Gauntlet first.');
+}
+
 async function replayLiveCache() {
   const page = await newPage(390);
   const options = {academySet:19,academyPatch:'19.1c',metaPatch:'19.2',omitAcademyPatch:true,
@@ -1429,6 +1473,7 @@ try {
   await replayManualGoals();
   await replayNoItemHolder();
   await replayHolderAssignment();
+  await replayAnvilStrength();
   if (process.argv.includes('--live')) await replayLive();
   else {
     await replayInlinePivotLink();

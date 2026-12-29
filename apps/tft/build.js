@@ -36,7 +36,7 @@ ${definitions}
     }
     return loaded.get(id).exports;
   }
-  const {loadSnapshots, restoreLiveCache, snapshotPatchLabel, refreshLiveData, fetchMetaTFT, fetchMetaEmblem} = require('./snapshots');
+  const {loadSnapshots, restoreLiveCache, snapshotPatchLabel, refreshLiveData, fetchMetaTFT, fetchMetaEmblem, fetchAcademyItemTiers} = require('./snapshots');
   const bytes = Uint8Array.from(atob('${embedded}'), c => c.charCodeAt(0));
   const embedded = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const fallback = await new Response(embedded).json();
